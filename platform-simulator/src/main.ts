@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createPlatformSimulator, type Snapshot } from './server.ts'
+import { createRouter } from './router.ts'
 import { DEMO_COMPANIES } from './seed.ts'
 
 const port = Number(process.env.PORT ?? 4100)
@@ -33,13 +34,24 @@ function save(snapshot: Snapshot): void {
 }
 
 const restored = load()
-const { server, state } = createPlatformSimulator({
+/** Roads for the robots: Mapbox with a MAPBOX_TOKEN, else the free OpenStreetMap foot router */
+const mapboxToken = process.env.MAPBOX_TOKEN?.trim() || undefined
+console.log(mapboxToken ? 'Routes: Mapbox Directions (walking)' : 'Routes: OpenStreetMap foot router (set MAPBOX_TOKEN for Mapbox)')
+
+const { server, state, demo } = createPlatformSimulator({
+  router: createRouter({ token: mapboxToken }),
   token,
   companies: DEMO_COMPANIES,
   restoreFrom: restored,
   onChange: save,
 })
-if (!restored) save(state.snapshot())
+// Also a restored state is written back: what was scrubbed on loading (see anonymous in server.ts) leaves the file too
+save(state.snapshot())
+
+// New made-up orders come in while the platform simulator runs; DEMO_ORDERS=off keeps it quiet
+if ((process.env.DEMO_ORDERS ?? 'on') !== 'off') {
+  setInterval(() => demo.tick(), 5_000).unref()
+}
 
 server.listen(port, host, () => {
   console.log(

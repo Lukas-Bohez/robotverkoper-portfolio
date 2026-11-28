@@ -41,6 +41,19 @@ export class CompaniesResolver {
     return this.companies.create(caller.email, input)
   }
 
+  @RequirePermissions('companies:brand')
+  @Mutation(() => Company, {
+    description:
+      "Sets the brand colour of a company (#rrggbb) in its own app, or clears it by sending null",
+  })
+  setCompanyBrandColor(
+    @CurrentCaller() caller: Caller,
+    @Args('id', { type: () => ID }) id: string,
+    @Args('color', { type: () => String, nullable: true }) color: string | null,
+  ): Promise<Company> {
+    return this.companies.setBrandColor(caller.email, id, color)
+  }
+
   @RequirePermissions('companies:archive')
   @Mutation(() => Company, {
     description: 'Archives a company (soft delete): it leaves the lists and can be restored',

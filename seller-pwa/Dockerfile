@@ -19,6 +19,7 @@ CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "5174"]
 # ── build: the Firebase web config is public by design; it comes in as build arguments ──
 FROM deps AS build
 ARG VITE_API_URL=http://localhost:4200
+ARG VITE_MAPBOX_TOKEN
 ARG VITE_FIREBASE_apiKey
 ARG VITE_FIREBASE_authDomain
 ARG VITE_FIREBASE_projectId
@@ -26,6 +27,7 @@ ARG VITE_FIREBASE_storageBucket
 ARG VITE_FIREBASE_messagingSenderId
 ARG VITE_FIREBASE_appId
 ENV VITE_API_URL=$VITE_API_URL \
+    VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN \
     VITE_FIREBASE_apiKey=$VITE_FIREBASE_apiKey \
     VITE_FIREBASE_authDomain=$VITE_FIREBASE_authDomain \
     VITE_FIREBASE_projectId=$VITE_FIREBASE_projectId \

@@ -54,6 +54,10 @@ void main() {
 
   testWidgets('the language menu switches the whole app', (tester) async {
     tester.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
+    // A tall screen: the demo form is a scrolling list, and the start button must be built to be found
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     final language = LanguageController();
     await tester.pumpWidget(BotApp(language: language, pairingEnabled: false));

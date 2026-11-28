@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { after, before, describe, test } from 'node:test'
-import { createPlatformSimulator, type Snapshot } from '../src/server.ts'
+import {
+  createPlatformSimulator,
+  PlatformState,
+  type Company,
+  type Snapshot,
+} from '../src/server.ts'
 import { DEMO_COMPANIES } from '../src/seed.ts'
 
 const TOKEN = 'test-token'
@@ -68,6 +73,51 @@ describe('platform simulator', () => {
     assert.equal(badEmail.json.code, 'invalid_email')
   })
 
+  test('keeps the brand colour of a company, and refuses anything but #rrggbb', async () => {
+    const company = DEMO_COMPANIES[2]!
+    const set = await call('PUT', `/companies/${company.id}/brand`, { color: '#DB2777' })
+    assert.equal(set.status, 200)
+    assert.equal(set.json.brandColor, '#db2777')
+
+    const listed = await call('GET', '/companies')
+    assert.equal(
+      listed.json.find((item: { id: string }) => item.id === company.id).brandColor,
+      '#db2777',
+    )
+
+    const wrong = await call('PUT', `/companies/${company.id}/brand`, { color: 'rood' })
+    assert.equal(wrong.status, 400)
+    assert.equal(wrong.json.code, 'invalid_colour')
+
+    const unknown = await call('PUT', '/companies/nope/brand', { color: '#000000' })
+    assert.equal(unknown.status, 404)
+
+    const cleared = await call('PUT', `/companies/${company.id}/brand`, { color: null })
+    assert.equal(cleared.status, 200)
+    assert.equal(cleared.json.brandColor, null)
+  })
+
+  test('a state saved before colours existed gets the colours of the demo', () => {
+    const old = {
+      id: DEMO_COMPANIES[0]!.id,
+      name: 'Demozaak',
+      subdomain: 'demo',
+      adminEmail: 'beheer@demozaak.example',
+      createdAt: '2026-09-23T08:00:00.000Z',
+    } as unknown as Company
+    const state = new PlatformState([])
+    state.restore({ companies: [old], roles: [], robots: [] })
+    assert.equal(state.companies.get(old.id)?.brandColor, null)
+
+    state.seedBrandColours(DEMO_COMPANIES)
+    assert.equal(state.companies.get(old.id)?.brandColor, '#4f46e5')
+
+    // A colour that the seller chose is never overwritten by the demo
+    state.setBrandColor(old.id, '#111827')
+    state.seedBrandColours(DEMO_COMPANIES)
+    assert.equal(state.companies.get(old.id)?.brandColor, '#111827')
+  })
+
   test('registers a robot, shows its key once, and it is offline until it reports itself', async () => {
     const company = DEMO_COMPANIES[0]!
     const food = await call('POST', '/robots', {
@@ -81,12 +131,14 @@ describe('platform simulator', () => {
 
     const live = await call('GET', `/robots/live?ids=${food.json.id},unknown`)
     assert.equal(live.json.length, 1)
-    assert.deepEqual(live.json[0], { id: food.json.id, online: false, battery: null })
+    assert.deepEqual(live.json[0], { id: food.json.id, online: false, battery: null, lastSeenAt: null })
 
     // By hand (a demo): the robot is online with this battery until it reports itself
     await call('POST', `/robots/${food.json.id}/telemetry`, { online: true, battery: 80 })
     const after = await call('GET', `/robots/live?ids=${food.json.id}`)
-    assert.deepEqual(after.json[0], { id: food.json.id, online: true, battery: 80 })
+    assert.equal(after.json[0].online, true)
+    assert.equal(after.json[0].battery, 80)
+    assert.ok(Date.parse(after.json[0].lastSeenAt))
   })
 
   test('a food robot is an insulated one: no temperature to choose, and an unknown company is refused', async () => {
@@ -231,6 +283,9 @@ describe('platform simulator', () => {
         errorCode: 'E42',
         errorText: 'Wielmotor blokkeert',
         location: MARKSE,
+        online: false,
+        battery: null,
+        lastSeenAt: null,
       })
     })
 

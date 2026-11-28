@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import SelectField from '@/components/SelectField.vue'
 import type { Matrix, RightRow } from '@/lib/roles'
 import { has } from '@/lib/roles'
 
@@ -30,6 +32,28 @@ const props = defineProps<{
 const emit = defineEmits<{ toggle: [roleId: string, key: string] }>()
 
 const { t } = useI18n()
+const compact = ref(false)
+const selectedRole = ref('')
+let desktop: MediaQueryList | undefined
+
+function updateLayout() {
+  compact.value = desktop?.matches === false
+}
+
+onMounted(() => {
+  if (!window.matchMedia) return
+  desktop = window.matchMedia('(min-width: 48rem)')
+  updateLayout()
+  desktop.addEventListener('change', updateLayout)
+})
+onBeforeUnmount(() => desktop?.removeEventListener('change', updateLayout))
+
+const mobileRole = computed({
+  get: () => props.roles.find(role => role.id === selectedRole.value)?.id ?? props.roles[0]?.id ?? '',
+  set: id => (selectedRole.value = id),
+})
+const roleOptions = computed(() => props.roles.map(role => ({ value: role.id, label: role.name })))
+const visibleRoles = computed(() => compact.value ? props.roles.filter(role => role.id === mobileRole.value) : props.roles)
 
 /** The rows grouped, in order: a heading row, then its rights */
 function groups(): { group: string; rows: RightRow[] }[] {
@@ -44,17 +68,24 @@ function groups(): { group: string; rows: RightRow[] }[] {
 </script>
 
 <template>
-  <div class="overflow-x-auto rounded-2xl border border-default bg-default" data-testid="rights-matrix">
-    <table class="w-full min-w-[720px] text-left text-small">
+  <SelectField
+    v-if="compact && roles.length > 1"
+    v-model="mobileRole"
+    :label="t('team.role')"
+    :options="roleOptions"
+    data-testid="matrix-role-select"
+  />
+  <div class="min-w-0 overflow-x-auto overscroll-x-contain rounded-2xl border border-default bg-default" data-testid="rights-matrix">
+    <table class="w-full text-left text-small max-md:table-fixed md:min-w-[720px]">
       <thead>
         <tr class="align-top">
-          <th scope="col" class="w-[40%] px-6 py-4 text-caption font-normal text-muted">{{ t('matrix.right') }}</th>
-          <th v-for="role in roles" :key="role.id" scope="col" class="px-2 py-4 text-center font-normal" data-testid="matrix-role">
+          <th scope="col" class="w-[56%] px-3 py-4 text-caption font-normal text-muted md:w-[40%] md:px-6">{{ t('matrix.right') }}</th>
+          <th v-for="role in visibleRoles" :key="role.id" scope="col" class="wrap-anywhere px-2 py-4 text-center font-normal" data-testid="matrix-role">
             <div class="flex flex-col items-center gap-2">
               <span class="font-semibold" data-testid="matrix-role-name">{{ role.name }}</span>
               <span class="text-caption text-muted">{{ role.languages }}</span>
-              <UBadge v-if="role.locked" color="neutral" variant="subtle">{{ t('matrix.locked') }}</UBadge>
-              <UBadge v-else-if="role.missing.length" color="warning" variant="subtle" data-testid="matrix-missing">
+              <UBadge v-if="role.locked" color="neutral" variant="subtle" class="max-w-full">{{ t('matrix.locked') }}</UBadge>
+              <UBadge v-else-if="role.missing.length" color="warning" variant="subtle" class="max-w-full" data-testid="matrix-missing">
                 {{ t('matrix.missing', { languages: role.missing.map(code => code.toUpperCase()).join(' / ') }) }}
               </UBadge>
               <slot name="role-actions" :role="role" />
@@ -65,21 +96,21 @@ function groups(): { group: string; rows: RightRow[] }[] {
       <tbody>
         <template v-for="block in groups()" :key="block.group">
           <tr class="bg-elevated">
-            <th scope="colgroup" :colspan="roles.length + 1" class="px-6 py-2 text-small font-semibold" data-testid="matrix-group">
+            <th scope="colgroup" :colspan="visibleRoles.length + 1" class="px-3 py-2 text-small font-semibold md:px-6" data-testid="matrix-group">
               {{ groupLabel(block.group) }}
             </th>
           </tr>
           <tr v-for="row in block.rows" :key="row.key" class="border-t border-default" data-testid="matrix-row" :data-right="row.key">
-            <th scope="row" class="px-6 py-3 font-normal">
-              <div class="flex items-center gap-2">
-                <div class="flex flex-col gap-0.5">
+            <th scope="row" class="px-3 py-3 font-normal md:px-6">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
                   <span>{{ rightLabel(row) }}</span>
                   <span v-if="showKeys" class="text-caption text-muted">{{ row.key }}</span>
                 </div>
                 <UBadge v-if="row.extra" color="primary" variant="subtle">{{ t('matrix.extra') }}</UBadge>
               </div>
             </th>
-            <td v-for="role in roles" :key="role.id" class="px-2 py-3 text-center">
+            <td v-for="role in visibleRoles" :key="role.id" class="px-2 py-3 text-center">
               <UCheckbox
                 :model-value="role.locked || has(matrix, role.id, row.key)"
                 :disabled="role.locked"

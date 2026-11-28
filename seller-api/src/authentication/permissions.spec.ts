@@ -12,8 +12,8 @@ import {
 } from './permissions.js'
 
 describe('the rights of our own staff', () => {
-  it('has 18 standard rights, none twice, in five groups', () => {
-    expect(SELLER_PERMISSIONS).toHaveLength(18)
+  it('has 20 standard rights, none twice, in five groups', () => {
+    expect(SELLER_PERMISSIONS).toHaveLength(20)
     expect(new Set(SELLER_PERMISSIONS).size).toBe(SELLER_PERMISSIONS.length)
     expect(Object.keys(SELLER_PERMISSION_GROUPS)).toEqual([
       'companies',

@@ -24,9 +24,11 @@ import { AppConfigModule } from './config/config.module.js'
 import { DatabaseModule } from './database/database.module.js'
 import { createMongodbTypeOrmOptions } from './database/mongodb-typeorm-options.js'
 import { DefectsModule } from './defects/defects.module.js'
+import { DossiersModule } from './dossiers/dossiers.module.js'
 import { HealthModule } from './health/health.module.js'
 import { PairingsModule } from './pairings/pairings.module.js'
 import { PlatformModule } from './platform/platform.module.js'
+import { PreferencesModule } from './preferences/preferences.module.js'
 import { RobotsModule } from './robots/robots.module.js'
 import { RolePresetsModule } from './role-presets/role-presets.module.js'
 import { RolesModule } from './roles/roles.module.js'
@@ -89,9 +91,11 @@ function validationException(errors: ValidationError[]): DomainException {
     CompaniesModule,
     RobotsModule,
     DefectsModule,
+    DossiersModule,
     RolesModule,
     SellerRolesModule,
     RolePresetsModule,
+    PreferencesModule,
     ArchiveModule,
     PairingsModule,
     SeedModule,

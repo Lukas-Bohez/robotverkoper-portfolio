@@ -7,8 +7,8 @@
   The exe is not committed (*.exe): every machine builds its own with this script.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File Lukas\demo-launcher\build.ps1
-  powershell -ExecutionPolicy Bypass -File Lukas\demo-launcher\build.ps1 -NoShortcut
+  powershell -ExecutionPolicy Bypass -File demo-launcher\build.ps1
+  powershell -ExecutionPolicy Bypass -File demo-launcher\build.ps1 -NoShortcut
 #>
 param(
   [string] $Out = (Join-Path $PSScriptRoot 'Delivery Robot Demo.exe'),

@@ -5,8 +5,11 @@ import {
   ACCOUNTS,
   ARCHIVE,
   COLD_STORAGE_YEARS,
+  CREATE_DOSSIER,
+  DOSSIERS,
   COMPANY_ROLES,
   DEFECTS,
+  ROBOTS,
   ROLE_PRESETS,
   SELLER_ROLES,
   STOCK_ROBOTS,
@@ -21,18 +24,26 @@ afterAll(() => ctx.close())
 beforeEach(async () => {
   await ctx.reset()
   ctx.platform.companiesList = [
-    { id: 'c-demo', name: 'Demozaak', subdomain: 'demo', createdAt: '2026-09-23T08:00:00.000Z' },
+    {
+      id: 'c-demo',
+      name: 'Demozaak',
+      subdomain: 'demo',
+      createdAt: '2026-09-23T08:00:00.000Z',
+      brandColor: null,
+    },
     {
       id: 'c-gelato',
       name: 'Gelato Bar',
       subdomain: 'gelato',
       createdAt: '2026-10-10T09:30:00.000Z',
+      brandColor: null,
     },
     {
       id: 'c-pizza',
       name: 'Pizzeria Test',
       subdomain: 'pizzeria-test',
       createdAt: '2026-10-14T11:15:00.000Z',
+      brandColor: null,
     },
   ]
 })
@@ -44,6 +55,9 @@ describe('the demo seed', () => {
 
     expect(ctx.platform.robots.size, 'six robots at the companies').toBe(6)
     expect(ctx.platform.simulated.size).toBe(6)
+    // Every robot has a GPS: each one has sent its place, also the ones without a problem
+    expect(ctx.platform.conditions.size).toBe(6)
+    expect([...ctx.platform.conditions.values()].every((condition) => condition.location !== null)).toBe(true)
     expect(
       [...ctx.platform.simulated.values()].every((state) => typeof state.battery === 'number'),
     ).toBe(true)
@@ -138,6 +152,19 @@ describe('the demo seed', () => {
     const roles = (await gql<{ sellerRoles: { key: string }[] }>(ctx.app, SELLER_ROLES)).data!
       .sellerRoles
     expect(roles.map((role) => role.key)).toEqual(['admin', 'technician'])
+  })
+
+  it('clear also empties the dossiers: a dossier of a robot that is gone has no place in a fresh demo', async () => {
+    const seed = ctx.app.get(SeedService)
+    await seed.seedDemo()
+    const atCompany = (
+      await gql<{ robots: { items: { id: string }[] } }>(ctx.app, ROBOTS, { companyId: 'c-demo' })
+    ).data!.robots.items[0]!
+    const made = await gql(ctx.app, CREATE_DOSSIER, { robotId: atCompany.id, input: { kind: 'LOSS', description: 'Weg.' } })
+    expect(made.errors).toBeUndefined()
+    expect((await gql<{ dossiers: unknown[] }>(ctx.app, DOSSIERS, {})).data!.dossiers).toHaveLength(1)
+    await seed.clearAll()
+    expect((await gql<{ dossiers: unknown[] }>(ctx.app, DOSSIERS, {})).data!.dossiers).toHaveLength(0)
   })
 
   it('clear empties what we own, and the administrators of the settings can still log in', async () => {

@@ -36,6 +36,7 @@ const ACTOR = 'demo-seed'
 const COLLECTIONS = [
   'robots',
   'defects',
+  'dossiers',
   'accounts',
   'audit',
   'companies',
@@ -103,13 +104,12 @@ export class SeedService {
         online: demo.online,
         battery: demo.battery,
       })
-      const condition = DEMO_CONDITIONS[demo.name]
-      if (condition) {
-        await this.platform.simulateCondition?.(robot.id, {
-          ...condition,
-          cargoSince: condition.hasCargo ? new Date(Date.now() - 24 * 60_000).toISOString() : null,
-        })
-      }
+      // Every robot has a GPS: the ones without a problem have sent their place too (where they stand)
+      const condition = DEMO_CONDITIONS[demo.name] ?? { location: demo.place }
+      await this.platform.simulateCondition?.(robot.id, {
+        ...condition,
+        cargoSince: condition.hasCargo ? new Date(Date.now() - 24 * 60_000).toISOString() : null,
+      })
     }
     for (const stock of STOCK_ROBOTS) {
       await this.robots.addToStock(ACTOR, {
@@ -151,7 +151,11 @@ export class SeedService {
       reported.set(demo.robot, defect.id)
     }
     const claimed = reported.get(DEMO_CLAIM.robot)
-    if (claimed) await this.defects.claim(DEMO_CLAIM.technician, claimed)
+    if (claimed) {
+      // The demo technician gives the defect to himself, then leaves
+      await this.defects.assign(DEMO_CLAIM.technician, claimed, DEMO_CLAIM.technician, false)
+      await this.defects.claim(DEMO_CLAIM.technician, claimed)
+    }
   }
 
   /** The first company gets the roles Kok, Lader and Ober from the presets */

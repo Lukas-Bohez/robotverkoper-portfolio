@@ -1,22 +1,28 @@
-// Starts the whole of Lukas's part and nothing of anyone else's:
+// Starts the whole project:
 //   mongodb            (27028) our own database (MongoDB, no Docker needed; the data lives in your home folder)
 //   platform-simulator (4100)  plays the platform of the companies, with made-up data
-//   seller-api         (4200)  our own API (NestJS + GraphQL + MongoDB)
+//   seller-api         (4200)  our own API (NestJS + GraphQL + MongoDB), started from its compiled dist
 //   seller-pwa         (5174)  the website for the sellers of the robots
-// With PLATFORM_URL set (a platform that speaks Lukas/CONTRACT.md, plus PLATFORM_TOKEN) the simulator is not started and the
+//   hardware-brug      (4310)  the bridge to the ESP32 node (LED, buzzer, button); without an ESP32 it draws a virtual node.
+//                              Optional: HARDWARE=off leaves it out. The robot simulator (Flutter) finds it by itself.
+// With PLATFORM_URL set (a platform that speaks CONTRACT.md, plus PLATFORM_TOKEN) the simulator is not started and the
 // seller API reads the companies of that platform instead. Stops everything when one of them stops or on Ctrl+C.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect } from 'node:net'
+import { ensureApiBuild } from './api-build.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const lukas = join(dirname(fileURLToPath(import.meta.url)), '..')
 const PORTS = { mongo: 27028, simulator: 4100, api: 4200, pwa: 5174 }
+/** The bridge to the ESP32 node (hardware/): optional, it never stops the rest */
+const HARDWARE_PORT = 4310
+const WITH_HARDWARE = (process.env.HARDWARE ?? 'on').toLowerCase() !== 'off'
 /** A real platform can be plugged in; without it the platform simulator plays the platform */
 const EXTERNAL_PLATFORM = process.env.PLATFORM_URL?.trim() || ''
 /** Who is superadmin of the seller panel in the demo: the teacher's account and Lukas. A real deployment sets SELLER_ADMIN_EMAILS. */
-const DEMO_ADMINS = 'docent@howest.be,lukasbohez@gmail.com'
+const DEMO_ADMINS = 'docent@howest.be,lukas@example.com'
 
 /** The VITE_* values of seller-pwa/.env (only to find out whether Firebase is set up) */
 function readDotEnv(path) {
@@ -29,6 +35,18 @@ function readDotEnv(path) {
   return values
 }
 
+/**
+ * A Mapbox token makes the robots follow Mapbox walking routes (else the free OpenStreetMap foot router is used).
+ * It is read from MAPBOX_TOKEN, platform-simulator/.env or seller-pwa/.env.
+ */
+const mapboxToken =
+  process.env.VITE_MAPBOX_TOKEN?.trim() ||
+  process.env.MAPBOX_TOKEN?.trim() ||
+  readDotEnv(join(lukas, 'platform-simulator', '.env')).MAPBOX_TOKEN ||
+  readDotEnv(join(lukas, 'seller-pwa', '.env.local')).VITE_MAPBOX_TOKEN?.trim() ||
+  readDotEnv(join(lukas, 'seller-pwa', '.env')).VITE_MAPBOX_TOKEN?.trim() ||
+  ''
+
 const pwaEnv = readDotEnv(join(lukas, 'seller-pwa', '.env'))
 const apiEnv = readDotEnv(join(lukas, 'seller-api', '.env'))
 const projectId = process.env.FIREBASE_PROJECT_ID || apiEnv.FIREBASE_PROJECT_ID || pwaEnv.VITE_FIREBASE_projectId || ''
@@ -37,7 +55,7 @@ const hasFirebase = Boolean(projectId && pwaEnv.VITE_FIREBASE_apiKey)
 const authMode = process.env.AUTH_MODE || (hasFirebase ? 'firebase' : 'dev')
 
 if (authMode === 'firebase' && !hasFirebase) {
-  console.error('AUTH_MODE=firebase vraagt de Firebase-waarden in Lukas/seller-pwa/.env (zie .env.example).')
+  console.error('AUTH_MODE=firebase vraagt de Firebase-waarden in seller-pwa/.env (zie .env.example).')
   process.exit(1)
 }
 
@@ -62,6 +80,11 @@ for (const [name, port] of Object.entries(PORTS)) {
   }
 }
 
+const hardwareFree = WITH_HARDWARE && !(await portInUse(HARDWARE_PORT))
+if (WITH_HARDWARE && !hardwareFree) {
+  console.log(`[lukas] De hardware-brug draait al op poort ${HARDWARE_PORT}: die wordt gebruikt.`)
+}
+
 const platformToken = process.env.PLATFORM_TOKEN || 'dev-platform-token'
 const parts = [
   {
@@ -78,13 +101,13 @@ const parts = [
           name: 'platform-simulator',
           cwd: 'platform-simulator',
           args: ['start'],
-          env: { PORT: String(PORTS.simulator), PLATFORM_TOKEN: platformToken },
+          env: { PORT: String(PORTS.simulator), PLATFORM_TOKEN: platformToken, MAPBOX_TOKEN: mapboxToken },
         },
       ]),
   {
     name: 'seller-api',
     cwd: 'seller-api',
-    args: ['start'],
+    args: ['run', 'start:prod'],
     env: {
       PORT: String(PORTS.api),
       AUTH_MODE: authMode,
@@ -100,8 +123,23 @@ const parts = [
     name: 'seller-pwa',
     cwd: 'seller-pwa',
     args: ['run', 'dev'],
-    env: { VITE_API_URL: `http://localhost:${PORTS.api}`, VITE_AUTH_MODE: authMode },
+    env: { VITE_API_URL: `http://localhost:${PORTS.api}`, VITE_AUTH_MODE: authMode, VITE_MAPBOX_TOKEN: mapboxToken },
+    // Vite and the API both read thousands of files at start; at the same time they slow each other
+    // down badly (a cold API took two minutes instead of four seconds). So the website waits for the API.
+    waitFor: { port: PORTS.api, seconds: 300 },
   },
+  ...(hardwareFree
+    ? [
+        {
+          name: 'hardware-brug',
+          cwd: 'hardware/bridge',
+          args: ['run', 'start', '--silent'],
+          env: { HARDWARE_HTTP_PORT: String(HARDWARE_PORT) },
+          // A missing ESP32 or a busy cable is no reason to stop the demo
+          optional: true,
+        },
+      ]
+    : []),
 ]
 
 const children = []
@@ -130,10 +168,25 @@ function pipeLines(stream, prefix, target) {
   })
 }
 
-console.log(`Lukas: ${authMode === 'dev' ? 'lokale demo-logins (geen Firebase nodig)' : `Firebase-project ${projectId}`}`)
+console.log(`Demo: ${authMode === 'dev' ? 'lokale demo-logins (geen Firebase nodig)' : `Firebase-project ${projectId}`}`)
+
+// The API starts from dist: make sure it is built and current, otherwise `node dist/main.js` fails
+ensureApiBuild()
 
 for (const part of parts) {
   if (stopping) break
+  // Some parts read too many files to start together with another one: wait for the other part first
+  if (part.waitFor) {
+    const seconds = part.waitFor.seconds ?? 300
+    const until = Date.now() + seconds * 1000
+    while (!stopping && !(await portInUse(part.waitFor.port)) && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+    if (!stopping && !(await portInUse(part.waitFor.port))) {
+      console.error(`[${part.name}] wacht tevergeefs op poort ${part.waitFor.port} (${Math.round(seconds / 60)} minuten).`)
+      stopAll(1)
+    }
+  }
   const child = spawn('npm', part.args, {
     cwd: join(lukas, part.cwd),
     env: { ...process.env, ...part.env },
@@ -145,18 +198,24 @@ for (const part of parts) {
   pipeLines(child.stderr, prefix, process.stderr)
   child.on('exit', (code) => {
     if (stopping) return
+    if (part.optional) {
+      console.error(`${prefix} is gestopt (code ${code}). De demo draait verder zonder.`)
+      return
+    }
     console.error(`${prefix} is gestopt (code ${code}). De rest wordt ook gestopt.`)
     stopAll(code || 1)
   })
   children.push(child)
-  // The database must answer before the API starts (the first run may download MongoDB once)
+  // The database must answer before the API starts (the first run may download MongoDB once), and the
+  // website waits for the API: they read too many files to start at the same moment.
   if (part.waitForPort) {
-    const until = Date.now() + 180_000
+    const seconds = part.waitSeconds ?? 180
+    const until = Date.now() + seconds * 1000
     while (!stopping && !(await portInUse(part.waitForPort)) && Date.now() < until) {
       await new Promise((resolve) => setTimeout(resolve, 1000))
     }
     if (!stopping && !(await portInUse(part.waitForPort))) {
-      console.error(`${prefix} antwoordt niet binnen 3 minuten (internet nodig voor de eerste keer?).`)
+      console.error(`${prefix} antwoordt niet binnen ${Math.round(seconds / 60)} minuten (internet nodig voor de eerste keer?).`)
       stopAll(1)
     }
   }
@@ -179,7 +238,7 @@ const checks = [
   ['seller-api', `http://127.0.0.1:${PORTS.api}/health`],
   ['seller-pwa', `http://localhost:${PORTS.pwa}/`],
 ]
-const deadline = Date.now() + 120_000
+const deadline = Date.now() + 300_000
 const ready = new Set()
 while (!stopping && ready.size < checks.length && Date.now() < deadline) {
   for (const [name, url] of checks) {
@@ -192,7 +251,8 @@ while (!stopping && ready.size < checks.length && Date.now() < deadline) {
 }
 if (ready.size === checks.length) {
   console.log(`\n[lukas] Alles draait. Open http://localhost:${PORTS.pwa}`)
+  if (hardwareFree) console.log(`[lukas] ESP32-node (LED, buzzer, knop): http://localhost:${HARDWARE_PORT}`)
   if (authMode === 'dev') console.log('[lukas] Log in met docent@howest.be (elk wachtwoord, dit is de lokale demo)')
 } else if (!stopping) {
-  console.error('[lukas] Niet alles reageert binnen 2 minuten, zie hierboven wat er misging.')
+  console.error('[lukas] Niet alles reageert binnen 5 minuten, zie hierboven wat er misging.')
 }

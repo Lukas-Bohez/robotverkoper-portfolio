@@ -1,0 +1,22 @@
+{
+  "name": "lukas-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browsertests van de demo van Lukas: Playwright drijft de verkopers-website tegen de echte seller-api, platform-simulator en MongoDB.",
+  "scripts": {
+    "e2e": "playwright test",
+    "e2e:headed": "playwright test --headed",
+    "e2e:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "type-check": "tsc --noEmit"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^24.19.2",
+    "typescript": "~6.0.0"
+  }
+}

@@ -31,6 +31,13 @@ export class Company {
   @Column()
   subdomain: string
 
+  @Field(() => String, {
+    nullable: true,
+    description: 'The brand colour of the company (#rrggbb); null when the seller has not chosen one',
+  })
+  @Column({ nullable: true })
+  brandColor: string | null
+
   /** When the company was made at the platform (not when this copy was made) */
   @Field(() => Date)
   @Column()

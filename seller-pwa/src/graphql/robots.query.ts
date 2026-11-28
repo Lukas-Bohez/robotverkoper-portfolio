@@ -41,6 +41,7 @@ export const ROBOT_FIELDS = gql`
     status
     inStock
     openDefectId
+    openDefectIds
     lastSeenAt
     deletedAt
     model {
@@ -83,6 +84,7 @@ export const ROBOT: TypedDocumentNode<{ robot: Robot }, { id: string }> = gql`
   query RobotDetail($id: ID!) {
     robot(id: $id, withDeleted: true) {
       ...RobotFields
+      location { country address geometry { type coordinates } }
       condition {
         ...ConditionFields
       }
@@ -104,6 +106,18 @@ export const STOCK_ROBOTS: TypedDocumentNode<{ stockRobots: Robot[] }> = gql`
   ${ROBOT_FIELDS}
   query StockRobots {
     stockRobots {
+      ...RobotFields
+    }
+  }
+`
+
+export const ADD_STOCK_ROBOT: TypedDocumentNode<
+  { addStockRobot: Robot },
+  { input: { name: string; modelId: string } }
+> = gql`
+  ${ROBOT_FIELDS}
+  mutation AddStockRobot($input: CreateRobotInput!) {
+    addStockRobot(input: $input) {
       ...RobotFields
     }
   }

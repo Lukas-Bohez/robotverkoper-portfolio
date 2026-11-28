@@ -15,3 +15,5 @@ process.env.CORS_ORIGINS = 'http://localhost:5174'
 process.env.ROBOT_API_URL = 'http://platform.test/graphql'
 // The schema stays in memory: no files are written
 process.env.GRAPHQL_SCHEMA_FILE = 'memory'
+// Nothing runs by itself in a test: the robot watcher is called by the test that needs it
+process.env.WATCH_ROBOTS = 'false'

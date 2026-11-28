@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import type { PlatformSource, Robot, RobotModel } from '@/api/types'
 import useGraphql from '@/composables/useGraphql'
 import {
+  ADD_STOCK_ROBOT,
   CREATE_ROBOT,
   REMOVE_ROBOT,
   RESTORE_ROBOT,
@@ -55,6 +56,12 @@ export const useRobotsStore = defineStore('robots', () => {
     return data.stockRobots
   }
 
+  async function addStock(input: { name: string; modelId: string }): Promise<Robot> {
+    const { data } = await apolloClient.mutate({ mutation: ADD_STOCK_ROBOT, variables: { input } })
+    if (!data) throw new Error('No warehouse robot came back')
+    return data.addStockRobot
+  }
+
   /** Makes a robot and returns it with its key. The key is shown once: it is not kept here. */
   async function create(companyId: string, input: { name: string; modelId: string }) {
     const { data } = await apolloClient.mutate({ mutation: CREATE_ROBOT, variables: { companyId, input } })
@@ -76,5 +83,5 @@ export const useRobotsStore = defineStore('robots', () => {
     return data.restoreRobot
   }
 
-  return { items, models, source, loadModels, load, find, byCode, loadStock, create, remove, restore }
+  return { items, models, source, loadModels, load, find, byCode, loadStock, addStock, create, remove, restore }
 })

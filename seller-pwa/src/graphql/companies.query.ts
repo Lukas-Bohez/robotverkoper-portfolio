@@ -7,6 +7,7 @@ const COMPANY_FIELDS = gql`
     name
     subdomain
     createdAt
+    brandColor
     robotCount
     openDefects
     deletedAt
@@ -60,6 +61,22 @@ export const RESTORE_COMPANY: TypedDocumentNode<{ restoreCompany: Company }, { i
   ${COMPANY_FIELDS}
   mutation RestoreCompany($id: ID!) {
     restoreCompany(id: $id) {
+      ...CompanyFields
+    }
+  }
+`
+
+/**
+ * The brand colour of a company in its own app: `#rrggbb`, or null for the colours of the design. It is kept by the
+ * platform, so the company keeps it when this panel is gone.
+ */
+export const SET_COMPANY_BRAND: TypedDocumentNode<
+  { setCompanyBrandColor: Company },
+  { id: string; color: string | null }
+> = gql`
+  ${COMPANY_FIELDS}
+  mutation SetCompanyBrand($id: ID!, $color: String) {
+    setCompanyBrandColor(id: $id, color: $color) {
       ...CompanyFields
     }
   }

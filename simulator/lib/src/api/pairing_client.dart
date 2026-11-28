@@ -26,11 +26,92 @@ class PairingDelivery {
     required this.apiKey,
     required this.robotName,
     required this.platformUrl,
+    this.robotStatus,
+    this.defect,
+    this.defectCode,
+    this.lat,
+    this.lng,
   });
 
   final String apiKey;
   final String robotName;
   final String platformUrl;
+
+  /// What the app shows about this robot when the key is handed over (`DEFECT` while it is broken)
+  final String? robotStatus;
+
+  /// Why the robot does not work, in the words of the company
+  final String? defect;
+
+  /// The problem behind it as a code (`E-STUCK`...) when the robot reported it itself: the app says it in its own language
+  final String? defectCode;
+  final double? lat;
+  final double? lng;
+
+  /// The app says this robot is broken: the simulator must start it broken too
+  bool get isDefective => robotStatus?.toLowerCase() == 'defect';
+}
+
+/// A robot of a company that this simulator can become
+class FleetRobot {
+  const FleetRobot({
+    required this.id,
+    required this.name,
+    required this.serial,
+    required this.kind,
+    this.online,
+    this.battery,
+    this.status,
+    this.openDefectId,
+    this.defect,
+    this.defectCode,
+    this.address,
+    this.lat,
+    this.lng,
+  });
+
+  final String id;
+  final String name;
+  final String serial;
+  final String kind;
+  final bool? online;
+  final int? battery;
+
+  /// What the app shows: `defect`, `online`, `offline`, `unknown` or `stock`
+  final String? status;
+
+  /// The open defect of this robot, if it has one
+  final String? openDefectId;
+
+  /// Why the robot does not work, in the words of the company
+  final String? defect;
+
+  /// The problem behind it as a code (`E-STUCK`...) when the robot reported it itself
+  final String? defectCode;
+
+  /// Where the robot was last seen (the company's words for the place)
+  final String? address;
+  final double? lat;
+  final double? lng;
+
+  /// A robot with an open defect does not work: the simulator starts it defective.
+  /// The API answers `DEFECT` (the name of the GraphQL enum), so the case does not matter here.
+  bool get isDefective => status?.toLowerCase() == 'defect';
+}
+
+/// A company with its robots
+class FleetCompany {
+  const FleetCompany({
+    required this.id,
+    required this.name,
+    required this.subdomain,
+    required this.robots,
+  });
+
+  final String id;
+  final String name;
+  final String subdomain;
+  final List<FleetRobot> robots;
 }
 
 class PairingException implements Exception {
@@ -58,7 +139,7 @@ String defaultDeviceName() {
   };
 }
 
-/// Talks to the seller API (Lukas/seller-api) so that the API key of a new robot arrives
+/// Talks to the seller API (seller-api) so that the API key of a new robot arrives
 /// by itself, instead of being copied by hand. The key is handed over once.
 class PairingClient {
   PairingClient({required this.sellerApi, String? device, http.Client? client})
@@ -69,14 +150,29 @@ class PairingClient {
   final String device;
   final http.Client _client;
 
-  Uri _uri(String path) => Uri(
+  Uri get _endpoint => Uri(
     scheme: sellerApi.scheme,
     host: sellerApi.host,
     port: sellerApi.hasPort ? sellerApi.port : null,
-    path: path,
+    path: '/graphql',
   );
 
-  Future<Map<String, dynamic>> _decode(http.Response response) async {
+  /// One GraphQL call to the seller API. Returns `data`; an error from the API becomes a
+  /// [PairingException] (or [PairingExpired] when the pairing is gone).
+  Future<Map<String, dynamic>> _call(
+    String query,
+    Map<String, Object?> variables,
+  ) async {
+    final http.Response response;
+    try {
+      response = await _client.post(
+        _endpoint,
+        headers: {'content-type': 'application/json'},
+        body: jsonEncode({'query': query, 'variables': variables}),
+      );
+    } catch (error) {
+      throw PairingException('The seller API is unreachable: $error');
+    }
     final Object? body;
     try {
       body = jsonDecode(response.body);
@@ -86,25 +182,49 @@ class PairingClient {
     if (body is! Map<String, dynamic>) {
       throw PairingException('Unexpected answer (HTTP ${response.statusCode})');
     }
-    return body;
+    final errors = body['errors'];
+    if (errors is List && errors.isNotEmpty) {
+      final first = errors.first;
+      final extensions = first is Map ? first['extensions'] : null;
+      final code = extensions is Map ? extensions['domainCode'] : null;
+      if (code == 'pairing_not_found') throw const PairingExpired();
+      throw PairingException(
+        'The seller API said ${first is Map ? first['message'] : errors}',
+      );
+    }
+    final data = body['data'];
+    if (data is! Map<String, dynamic>) {
+      throw PairingException('Unexpected answer (HTTP ${response.statusCode})');
+    }
+    return data;
+  }
+
+  /// The robot with this key was replaced: the key of the replacement (a new one), or null while nothing replaced it.
+  /// Only the first characters of the key go over: that is how the seller API knows the robot, and enough to ask.
+  Future<PairingDelivery?> replacement(String apiKey) async {
+    final prefix = apiKey.length > 11 ? apiKey.substring(0, 11) : apiKey;
+    final data = await _call(
+      r'query($keyPrefix: String!) { simulatorReplacement(keyPrefix: $keyPrefix) { apiKey robotName platformUrl } }',
+      {'keyPrefix': prefix},
+    );
+    final json = data['simulatorReplacement'];
+    if (json is! Map<String, dynamic>) return null;
+    return PairingDelivery(
+      apiKey: json['apiKey'] as String,
+      robotName: (json['robotName'] as String?) ?? '',
+      platformUrl: (json['platformUrl'] as String?) ?? '',
+    );
   }
 
   /// Announce this simulator and wait for a robot
   Future<PairingTicket> start() async {
-    final http.Response response;
-    try {
-      response = await _client.post(
-        _uri('/pairings'),
-        headers: {'content-type': 'application/json'},
-        body: jsonEncode({'device': device}),
-      );
-    } catch (error) {
-      throw PairingException('The seller API is unreachable: $error');
-    }
-    if (response.statusCode != 201) {
-      throw PairingException('The seller API said ${response.statusCode}');
-    }
-    final json = await _decode(response);
+    final data = await _call(
+      r'mutation($input: CreatePairingInput) { createPairing(input: $input) { id secret code } }',
+      {
+        'input': {'device': device},
+      },
+    );
+    final json = data['createPairing'] as Map<String, dynamic>;
     return PairingTicket(
       id: json['id'] as String,
       secret: json['secret'] as String,
@@ -114,24 +234,68 @@ class PairingClient {
 
   /// The key that the seller gave us, or null while nobody did
   Future<PairingDelivery?> check(PairingTicket ticket) async {
-    final http.Response response;
-    try {
-      response = await _client.get(
-        _uri('/pairings/${Uri.encodeComponent(ticket.id)}'),
-        headers: {'x-pairing-secret': ticket.secret},
-      );
-    } catch (error) {
-      throw PairingException('The seller API is unreachable: $error');
-    }
-    if (response.statusCode == 404) throw const PairingExpired();
-    if (response.statusCode != 200) {
-      throw PairingException('The seller API said ${response.statusCode}');
-    }
-    final json = await _decode(response);
+    final data = await _call(
+      r'mutation($id: ID!, $secret: String!) { collectPairing(id: $id, secret: $secret) { status apiKey robotName platformUrl robotStatus defect defectCode lat lng } }',
+      {'id': ticket.id, 'secret': ticket.secret},
+    );
+    final json = data['collectPairing'] as Map<String, dynamic>;
     if (json['status'] != 'delivered') return null;
     return PairingDelivery(
       apiKey: json['apiKey'] as String,
       robotName: json['robotName'] as String? ?? '',
+      platformUrl: json['platformUrl'] as String? ?? '',
+      robotStatus: json['robotStatus'] as String?,
+      defect: json['defect'] as String?,
+      defectCode: json['defectCode'] as String?,
+      lat: (json['lat'] as num?)?.toDouble(),
+      lng: (json['lng'] as num?)?.toDouble(),
+    );
+  }
+
+  /// Every company with its robots (the seller API only answers a simulator on its own computer)
+  Future<List<FleetCompany>> fleet() async {
+    final data = await _call(
+      'query { simulatorFleet { id name subdomain robots { id name serial kind online battery status openDefectId defect defectCode address lat lng } } }',
+      const {},
+    );
+    return [
+      for (final company in data['simulatorFleet'] as List<dynamic>)
+        FleetCompany(
+          id: (company as Map<String, dynamic>)['id'] as String,
+          name: company['name'] as String,
+          subdomain: company['subdomain'] as String,
+          robots: [
+            for (final robot in company['robots'] as List<dynamic>)
+              FleetRobot(
+                id: (robot as Map<String, dynamic>)['id'] as String,
+                name: robot['name'] as String,
+                serial: robot['serial'] as String,
+                kind: robot['kind'] as String,
+                online: robot['online'] as bool?,
+                battery: (robot['battery'] as num?)?.toInt(),
+                status: robot['status'] as String?,
+                openDefectId: robot['openDefectId'] as String?,
+                defect: robot['defect'] as String?,
+                defectCode: robot['defectCode'] as String?,
+                address: robot['address'] as String?,
+                lat: (robot['lat'] as num?)?.toDouble(),
+                lng: (robot['lng'] as num?)?.toDouble(),
+              ),
+          ],
+        ),
+    ];
+  }
+
+  /// Become this robot: the seller API gives it a new key (the old one stops working)
+  Future<PairingDelivery> connect(FleetRobot robot) async {
+    final data = await _call(
+      r'mutation($robotId: ID!) { connectSimulatorRobot(robotId: $robotId) { apiKey robotName platformUrl } }',
+      {'robotId': robot.id},
+    );
+    final json = data['connectSimulatorRobot'] as Map<String, dynamic>;
+    return PairingDelivery(
+      apiKey: json['apiKey'] as String,
+      robotName: json['robotName'] as String? ?? robot.name,
       platformUrl: json['platformUrl'] as String? ?? '',
     );
   }
@@ -139,9 +303,9 @@ class PairingClient {
   /// Stop waiting (best effort: the seller API forgets us after a while anyway)
   Future<void> cancel(PairingTicket ticket) async {
     try {
-      await _client.delete(
-        _uri('/pairings/${Uri.encodeComponent(ticket.id)}'),
-        headers: {'x-pairing-secret': ticket.secret},
+      await _call(
+        r'mutation($id: ID!, $secret: String!) { cancelPairing(id: $id, secret: $secret) }',
+        {'id': ticket.id, 'secret': ticket.secret},
       );
     } on Object {
       // Nothing to undo

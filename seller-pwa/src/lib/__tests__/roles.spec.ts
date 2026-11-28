@@ -6,6 +6,8 @@ import {
   languagesOf,
   matrixOf,
   missingLanguagesOf,
+  namesOf,
+  namesToSend,
   rightRows,
   roleKeyFromName,
   toggled,
@@ -57,5 +59,27 @@ describe('names of a role', () => {
   it('makes a key from a name', () => {
     expect(roleKeyFromName('Eerste hulp')).toBe('eerste-hulp')
     expect(roleKeyFromName('  Café – Ober! ')).toBe('cafe-ober')
+  })
+})
+
+describe('the translations of a role in a company', () => {
+  it('shows the name of the role for Dutch and what is saved for the other languages', () => {
+    expect(namesOf({ name: 'Kok', names: { nl: 'Kok', en: 'Cook', fr: null, de: 'Koch' } })).toEqual({
+      nl: 'Kok',
+      en: 'Cook',
+      fr: '',
+      de: 'Koch',
+    })
+    // A role without names falls back to its own name, and the missing languages stay visibly empty
+    expect(namesOf({ name: 'Lader', names: null })).toEqual({ nl: 'Lader', en: '', fr: '', de: '' })
+  })
+
+  it('sends null for a language that is left empty, so it can be cleared later', () => {
+    expect(namesToSend({ nl: ' Kok ', en: 'Cook', fr: '   ', de: '' })).toEqual({
+      nl: 'Kok',
+      en: 'Cook',
+      fr: null,
+      de: null,
+    })
   })
 })

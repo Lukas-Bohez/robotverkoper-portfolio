@@ -71,6 +71,31 @@ export class RolesService {
     return { ...given, nl: given.nl ?? name }
   }
 
+  /**
+   * The names after an edit. A language the screen sends is replaced; an empty value (or null) clears it, so a role can
+   * lose a translation again. A language that is not sent keeps its name. That is what makes it possible to change one
+   * translation later without wiping the other three.
+   */
+  private applyNames(
+    existing: LocalizedNames | null | undefined,
+    patch: LocalizedNames | undefined,
+  ): LocalizedNames {
+    const names: LocalizedNames = Object.fromEntries(
+      LANGUAGES.flatMap((code) => {
+        const value = existing?.[code]
+        return typeof value === 'string' && value.trim() !== '' ? [[code, value.trim()]] : []
+      }),
+    )
+    for (const code of LANGUAGES) {
+      const value = patch?.[code]
+      if (value === undefined) continue
+      const trimmed = typeof value === 'string' ? value.trim() : ''
+      if (trimmed === '') delete names[code]
+      else names[code] = trimmed
+    }
+    return names
+  }
+
   async create(
     actor: string,
     companyId: string,
@@ -105,10 +130,11 @@ export class RolesService {
     const patch: Partial<RoleInput> = {}
     if (input.name) patch.name = input.name
     if (input.names || input.name) {
-      patch.names = this.checkNames(
-        input.name ?? existing.name,
-        input.names ?? existing.names ?? undefined,
-      )
+      const names = this.applyNames(existing.names, input.names)
+      // Dutch is the name of the role itself: a rename carries over, unless the screen sent a Dutch name of its own
+      if (input.names?.nl === undefined) names.nl = input.name ?? names.nl ?? existing.name
+      else names.nl = names.nl ?? input.name ?? existing.name
+      patch.names = names
     }
     if (input.permissions) patch.permissions = this.checkPermissions(input.permissions)
     const role = await this.platform.updateRole(companyId, roleId, patch)

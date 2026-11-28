@@ -1,10 +1,12 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { Defect, DefectResolution, DefectSeverity, NearbyDefect } from '@/api/types'
+import type { Defect, DefectResolution, DefectSeverity, NearbyDefect, Technician } from '@/api/types'
 import useGraphql from '@/composables/useGraphql'
 import {
   ARRIVE_AT_DEFECT,
+  ASSIGN_DEFECT,
   CALL_TECHNICIAN,
+  REMOVE_DEFECT_CARGO,
   CLAIM_DEFECT,
   CLOSE_DEFECT,
   DEFECT,
@@ -12,12 +14,15 @@ import {
   NEARBY_DEFECTS,
   RELEASE_DEFECT,
   REMOVE_DEFECT,
+  REOPEN_DEFECT,
   REPLACE_ROBOT,
   REPORT_DEFECT,
   REQUEST_HELP,
   RESTORE_DEFECT,
+  TECHNICIANS,
   UPDATE_DEFECT_CHECKLIST,
   type DefectsVariables,
+  type ReplaceRobotVariables,
 } from '@/graphql/defects.query'
 import { usePlaceStore } from './place'
 
@@ -74,7 +79,26 @@ export const useDefectsStore = defineStore('defects', () => {
     return data.reportDefect
   }
 
-  /** "Ik ga erheen": the technician takes the defect */
+  /**
+   * Gives the defect to a technician. A technician gives it to himself ("Wijs mij toe"); the dispatcher can choose
+   * anyone. Only the technician it is assigned to can leave.
+   */
+  async function assign(id: string, technician: string, expectedAssignedTo?: string | null): Promise<Defect> {
+    const { data } = await apolloClient.mutate({
+      mutation: ASSIGN_DEFECT,
+      variables: { id, technician, expectedAssignedTo, ...place.variables },
+    })
+    if (!data) throw new Error('No defect came back')
+    return applyChange(data.assignDefect)
+  }
+
+  /** The people a dispatcher can give a defect to, the one with the fewest open defects first */
+  async function technicians(): Promise<Technician[]> {
+    const { data } = await apolloClient.query({ query: TECHNICIANS, fetchPolicy: 'network-only' })
+    return data.technicians
+  }
+
+  /** "Ik ga erheen": the technician the defect is assigned to leaves */
   async function claim(id: string): Promise<Defect> {
     const { data } = await apolloClient.mutate({ mutation: CLAIM_DEFECT, variables: { id, ...place.variables } })
     if (!data) throw new Error('No defect came back')
@@ -108,7 +132,14 @@ export const useDefectsStore = defineStore('defects', () => {
   /** Closes a defect: repaired, or a false alarm */
   async function close(
     id: string,
-    input: { resolution: Exclude<DefectResolution, 'REPLACED'>; note?: string },
+    input: {
+      resolution: Exclude<DefectResolution, 'REPLACED'>
+      note?: string
+      /** The food was taken out of the robot */
+      cargoRemoved?: boolean
+      /** With food still aboard: back to the shop or on to the customer */
+      next?: 'RETURN_TO_SHOP' | 'CONTINUE_DELIVERY'
+    },
   ): Promise<Defect> {
     const { data } = await apolloClient.mutate({ mutation: CLOSE_DEFECT, variables: { id, input, ...place.variables } })
     if (!data) throw new Error('No defect came back')
@@ -119,7 +150,7 @@ export const useDefectsStore = defineStore('defects', () => {
    * Replaces the robot of a defect. With the QR code of a robot from the warehouse that robot takes the place; without
    * a code a new robot is made. Returns the new robot and its key (shown once).
    */
-  async function replace(defectId: string, input: { code?: string; name?: string } = {}) {
+  async function replace(defectId: string, input: ReplaceRobotVariables) {
     const { data } = await apolloClient.mutate({
       mutation: REPLACE_ROBOT,
       variables: { defectId, input, ...place.variables },
@@ -127,6 +158,13 @@ export const useDefectsStore = defineStore('defects', () => {
     if (!data) throw new Error('No robot came back')
     applyChange(data.replaceRobot.defect)
     return data.replaceRobot
+  }
+
+  /** The food was taken out of the robot: closing or replacing no longer asks what happens with it */
+  async function removeCargo(id: string): Promise<Defect> {
+    const { data } = await apolloClient.mutate({ mutation: REMOVE_DEFECT_CARGO, variables: { id, ...place.variables } })
+    if (!data) throw new Error('No defect came back')
+    return applyChange(data.removeDefectCargo)
   }
 
   /** An administrator calls for a technician (how they are reached does not matter) */
@@ -141,6 +179,16 @@ export const useDefectsStore = defineStore('defects', () => {
     const { data } = await apolloClient.mutate({ mutation: REQUEST_HELP, variables: { id, ...place.variables } })
     if (!data) throw new Error('No defect came back')
     return applyChange(data.requestHelp)
+  }
+
+  /** Reopens a repair that did not hold: the defect is open again, and any technician can take it */
+  async function reopen(id: string, note?: string): Promise<Defect> {
+    const { data } = await apolloClient.mutate({
+      mutation: REOPEN_DEFECT,
+      variables: { id, note: note?.trim() || null, ...place.variables },
+    })
+    if (!data) throw new Error('No defect came back')
+    return applyChange(data.reopenDefect)
   }
 
   /** Archives a resolved defect (soft delete) */
@@ -163,13 +211,17 @@ export const useDefectsStore = defineStore('defects', () => {
     find,
     nearby,
     report,
+    assign,
+    technicians,
     claim,
     release,
     arrive,
     updateChecklist,
     close,
+    reopen,
     replace,
     callTechnician,
+    removeCargo,
     requestHelp,
     remove,
     restore,

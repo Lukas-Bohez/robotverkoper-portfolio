@@ -15,6 +15,8 @@ export interface AppConfig {
   robotApiUrl: string
   corsOrigins: string[]
   seedDemo: boolean
+  /** Look every few seconds at the condition of the robots and open a defect for one with a problem */
+  watchRobots: boolean
   production: boolean
 }
 
@@ -66,6 +68,7 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     robotApiUrl: env.ROBOT_API_URL?.trim() || `${platformUrl}/graphql`,
     corsOrigins: list(env.CORS_ORIGINS ?? 'http://localhost:5174,http://127.0.0.1:5174'),
     seedDemo,
+    watchRobots: env.WATCH_ROBOTS !== 'false',
     production,
   }
 }

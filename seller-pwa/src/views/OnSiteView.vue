@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useDefectText } from '@/composables/useDefectText'
 import { CHECKLIST_ITEMS, type Defect, type NearbyDefect } from '@/api/types'
 import CloseDefectDialog from '@/components/CloseDefectDialog.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -14,6 +15,7 @@ import { useMeStore } from '@/stores/me'
 
 /** Screen 19: the technician is on site. The safety check first (the food comes out), then repair or replace. */
 const { t, locale } = useI18n()
+const defectText = useDefectText()
 const route = useRoute()
 const router = useRouter()
 const me = useMeStore()
@@ -95,7 +97,7 @@ function onClosed() {
       <div v-for="item in nearby" :key="item.defect.id" class="flex items-center justify-between gap-3">
         <div class="flex flex-col">
           <span class="text-small font-semibold">{{ item.defect.robot.name }}</span>
-          <span class="text-caption text-muted">{{ item.defect.company.name }} · {{ item.defect.summary }} · {{ distanceLabel(item.distanceMeters, locale) }}</span>
+          <span class="text-caption text-muted">{{ item.defect.company.name }} · {{ defectText(item.defect) }} · {{ distanceLabel(item.distanceMeters, locale) }}</span>
         </div>
         <UButton color="neutral" variant="outline" size="sm" data-testid="onsite-take" @click="takeAlong(item)">{{ t('onSite.takeToo') }}</UButton>
       </div>

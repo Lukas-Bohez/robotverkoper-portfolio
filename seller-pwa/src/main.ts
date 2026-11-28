@@ -9,6 +9,7 @@ import router from './router'
 import { i18n } from './i18n'
 import useGraphql from './composables/useGraphql'
 import { useLanguage } from './composables/useLanguage'
+import { applyBrand, applyMode, savedBrand, savedMode } from './lib/brand'
 import { registerSW } from 'virtual:pwa-register'
 
 const app = createApp(App)
@@ -24,6 +25,19 @@ app.use(ui)
 
 // English (the fallback) and the language of the person are loaded first: no screen shows a bare translation key
 await useLanguage().init()
+
+// The colour and the mode the seller chose: kept in this browser, so the first screen is already right. After a login
+// the account takes over (stores/theme.ts), so a phone and a computer show the same.
+applyMode(savedMode())
+applyBrand(savedBrand())
+// When the mode follows the device and the device switches to dark (or back) while the app is open
+window
+  .matchMedia?.('(prefers-color-scheme: dark)')
+  .addEventListener('change', () => {
+    if (savedMode() !== 'system') return
+    applyMode('system')
+    applyBrand(savedBrand())
+  })
 
 app.mount('#app')
 

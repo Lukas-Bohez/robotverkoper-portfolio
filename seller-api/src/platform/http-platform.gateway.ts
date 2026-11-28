@@ -66,11 +66,12 @@ export class HttpPlatformGateway extends PlatformGateway {
 
   async listCompanies(): Promise<PlatformCompany[]> {
     const companies = await this.call<PlatformCompany[]>('GET', '/companies')
-    return companies.map(({ id, name, subdomain, createdAt }) => ({
+    return companies.map(({ id, name, subdomain, createdAt, brandColor }) => ({
       id,
       name,
       subdomain,
       createdAt,
+      brandColor: brandColor ?? null,
     }))
   }
 
@@ -79,12 +80,21 @@ export class HttpPlatformGateway extends PlatformGateway {
     subdomain: string
     adminEmail: string
   }): Promise<PlatformCompany> {
-    const { id, name, subdomain, createdAt } = await this.call<PlatformCompany>(
+    const { id, name, subdomain, createdAt, brandColor } = await this.call<PlatformCompany>(
       'POST',
       '/companies',
       input,
     )
-    return { id, name, subdomain, createdAt }
+    return { id, name, subdomain, createdAt, brandColor: brandColor ?? null }
+  }
+
+  async updateCompanyBrand(companyId: string, color: string | null): Promise<PlatformCompany> {
+    const { id, name, subdomain, createdAt, brandColor } = await this.call<PlatformCompany>(
+      'PUT',
+      `/companies/${encodeURIComponent(companyId)}/brand`,
+      { color },
+    )
+    return { id, name, subdomain, createdAt, brandColor: brandColor ?? null }
   }
 
   async listRoles(companyId: string, withArchived = false): Promise<PlatformRole[]> {
@@ -151,6 +161,10 @@ export class HttpPlatformGateway extends PlatformGateway {
     return this.call('POST', '/robots', input)
   }
 
+  reissueRobotKey(robotId: string): Promise<RegisteredRobot> {
+    return this.call('POST', `/robots/${encodeURIComponent(robotId)}/rekey`, {})
+  }
+
   async retireRobot(robotId: string): Promise<void> {
     await this.call('POST', `/robots/${encodeURIComponent(robotId)}/retire`, {})
   }
@@ -169,6 +183,10 @@ export class HttpPlatformGateway extends PlatformGateway {
     condition: Partial<Omit<PlatformCondition, 'id'>>,
   ): Promise<void> {
     await this.call('PUT', `/robots/${encodeURIComponent(robotId)}/condition`, condition)
+  }
+
+  async recoverRobot(robotId: string, next: 'RETURN' | 'CONTINUE'): Promise<void> {
+    await this.call('POST', `/robots/${encodeURIComponent(robotId)}/recover`, { next })
   }
 
   async simulateTelemetry(

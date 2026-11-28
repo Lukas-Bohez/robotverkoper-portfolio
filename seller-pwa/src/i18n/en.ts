@@ -25,7 +25,7 @@ export const en: Messages = {
       tooMany: 'Too many attempts. Try again in a few minutes.',
       network: 'No connection. Check your internet and try again.',
       notConfigured:
-        'Logging in is not set up on this computer: the Firebase values are missing in Lukas/seller-pwa/.env.',
+        'Logging in is not set up on this computer: the Firebase values are missing in seller-pwa/.env.',
       unknown: 'Something went wrong. Try again.',
     },
   },

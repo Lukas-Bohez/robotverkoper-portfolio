@@ -3,10 +3,10 @@ import type { ArchiveKind, ArchivedItem, ColdStorageResult } from '@/api/types'
 
 export const ARCHIVE: TypedDocumentNode<
   { archive: ArchivedItem[] },
-  { kind?: ArchiveKind | null; year?: number | null }
+  { kind?: ArchiveKind | null; year?: number | null; beforeYear?: number | null }
 > = gql`
-  query Archive($kind: ArchiveKind, $year: Int) {
-    archive(kind: $kind, year: $year) {
+  query Archive($kind: ArchiveKind, $year: Int, $beforeYear: Int) {
+    archive(kind: $kind, year: $year, beforeYear: $beforeYear) {
       id
       kind
       label

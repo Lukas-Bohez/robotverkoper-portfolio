@@ -58,7 +58,7 @@ async function copy(key: string) {
     <code class="block break-all rounded-lg bg-elevated p-4 text-small select-all" data-testid="api-key-value">{{ apiKey }}</code>
     <div class="flex flex-wrap gap-4">
       <UButton color="neutral" variant="outline" data-testid="api-key-copy" @click="copy(apiKey)">
-        {{ copied ? t('apiKey.copied') : t('apiKey.copy') }}
+        {{ copied ? t('common.copied') : t('common.copy') }}
       </UButton>
       <UButton data-autofocus data-testid="api-key-done" @click="emit('close')">{{ t('apiKey.done') }}</UButton>
     </div>

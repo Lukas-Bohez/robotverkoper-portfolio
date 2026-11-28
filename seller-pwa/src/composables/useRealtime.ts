@@ -2,6 +2,7 @@ import { onBeforeUnmount, ref, type Ref } from 'vue'
 import { useSubscription } from '@vue/apollo-composable'
 import type { Defect, TechnicianCall } from '@/api/types'
 import { DEFECT_UPDATED, DEFECTS_CHANGED, TECHNICIAN_CALLED } from '@/graphql/defects.query'
+import { DOSSIER_CHANGED } from '@/graphql/dossiers.query'
 import { usePlaceStore } from '@/stores/place'
 
 /** When the websocket is down, a screen asks again every 10 seconds instead */
@@ -14,6 +15,17 @@ const DEBOUNCE_MS = 300
  * `defectsChanged` over the websocket and the screen loads again. Without a websocket the screen polls.
  */
 export function useDefectsRealtime(reload: () => void | Promise<void>): void {
+  useRealtimeReload(useSubscription(DEFECTS_CHANGED), reload)
+}
+
+export function useDossiersRealtime(reload: () => void | Promise<void>, dossierId?: Ref<string>): void {
+  useRealtimeReload(useSubscription(DOSSIER_CHANGED, () => ({ dossierId: dossierId?.value })), reload)
+}
+
+function useRealtimeReload(
+  subscription: { onResult: (handler: () => void) => unknown; onError: (handler: () => void) => unknown },
+  reload: () => void | Promise<void>,
+): void {
   let timer: ReturnType<typeof setTimeout> | undefined
   let poll: ReturnType<typeof setInterval> | undefined
 
@@ -22,8 +34,12 @@ export function useDefectsRealtime(reload: () => void | Promise<void>): void {
     timer = setTimeout(() => void reload(), DEBOUNCE_MS)
   }
 
-  const { onResult, onError } = useSubscription(DEFECTS_CHANGED)
-  onResult(later)
+  const { onResult, onError } = subscription
+  onResult(() => {
+    clearInterval(poll)
+    poll = undefined
+    later()
+  })
   onError(() => {
     poll ??= setInterval(() => void reload(), POLL_MS)
   })
@@ -48,7 +64,10 @@ export function useDefectRealtime(
 
   const { onResult, onError } = useSubscription(DEFECT_UPDATED, () => ({ defectId, ...place.variables }))
   onResult(({ data }) => {
-    if (data) onUpdate(data.defectUpdated)
+    if (!data) return
+    clearInterval(poll)
+    poll = undefined
+    onUpdate(data.defectUpdated)
   })
   onError(() => {
     poll ??= setInterval(() => void reload(), POLL_MS)

@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { Company } from '@/api/types'
 import PageTitle from '@/components/PageTitle.vue'
-import SelectField from '@/components/SelectField.vue'
 import { useLoad } from '@/composables/useLoad'
 import { sectionsFor } from '@/lib/preview'
 import { useCompaniesStore } from '@/stores/companies'
@@ -48,15 +47,27 @@ const options = computed(() => store.roles.map(item => ({ value: item.id, label:
   <template v-else>
     <RouterLink :to="{ name: 'company-roles', params: { id: companyId } }" class="text-small text-(--figma-primary-text)">← {{ t('preview.stop') }}</RouterLink>
     <PageTitle :title="t('preview.title')" />
+    <!-- The strip of the Figma design (08): the message on the left, and on the right the role and the stop button, both 32 px high -->
     <div
-      class="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-(--figma-warning-soft) px-4 py-3 text-small font-medium text-(--figma-warning-text)"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-(--figma-warning-soft) px-4 py-3 text-small font-medium text-(--figma-warning-text)"
       role="status"
       data-testid="preview-banner"
     >
       <span>{{ t('preview.banner', { company: company.name, role: roleName }) }}</span>
-      <div class="flex items-end gap-4">
-        <SelectField v-model="selectedId" :label="t('preview.role')" :options="options" data-testid="preview-role" />
-        <UButton color="neutral" variant="outline" size="sm" data-testid="preview-stop" @click="router.push({ name: 'company-roles', params: { id: companyId } })">{{ t('preview.stop') }}</UButton>
+      <div class="flex items-center gap-2">
+        <label for="preview-role-select" class="text-small font-medium">{{ t('preview.role') }}</label>
+        <div class="relative">
+          <select
+            id="preview-role-select"
+            v-model="selectedId"
+            data-testid="preview-role"
+            class="h-8 appearance-none rounded-lg border border-default bg-default pl-3 pr-8 text-small font-medium text-default outline-none focus:border-(--figma-primary) focus:ring-2 focus:ring-(--figma-primary)/30"
+          >
+            <option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option>
+          </select>
+          <UIcon name="i-lucide-chevron-down" class="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+        </div>
+        <UButton color="neutral" variant="outline" size="sm" class="h-8" data-testid="preview-stop" @click="router.push({ name: 'company-roles', params: { id: companyId } })">{{ t('preview.stop') }}</UButton>
       </div>
     </div>
 

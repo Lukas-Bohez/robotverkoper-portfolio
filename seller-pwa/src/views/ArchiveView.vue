@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ArchivedItem, ArchiveKind } from '@/api/types'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import EmailAddress from '@/components/EmailAddress.vue'
 import PageTitle from '@/components/PageTitle.vue'
 import YearChips, { type YearFilter } from '@/components/YearChips.vue'
 import { useAction, useLoad } from '@/composables/useLoad'
@@ -29,7 +30,7 @@ const restoring = ref<ArchivedItem | null>(null)
 const action = useAction()
 
 const { loading, error, run } = useLoad(async () => {
-  await archive.load({ kind: kind.value, year: period.value.year })
+  await archive.load({ kind: kind.value, year: period.value.year, beforeYear: period.value.before })
 }, () => t('archive.loadError'))
 onMounted(() => {
   void run()
@@ -74,32 +75,55 @@ async function restore() {
   </div>
   <UAlert v-else-if="error" color="error" variant="subtle" :title="error" data-testid="archive-error" />
   <p v-else-if="archive.items.length === 0" data-testid="archive-empty">{{ t('archive.empty') }}</p>
-  <div v-else class="table-card">
-    <table data-testid="archive-table">
-      <thead>
-        <tr>
-          <th scope="col">{{ t('archive.what') }}</th>
-          <th scope="col">{{ t('archive.type') }}</th>
-          <th scope="col">{{ t('archive.when') }}</th>
-          <th scope="col">{{ t('archive.by') }}</th>
-          <th scope="col">{{ t('common.actions') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="item in archive.items" :key="`${item.kind}-${item.id}`" data-testid="archive-row">
-          <td class="font-medium">{{ item.label }}</td>
-          <td><UBadge color="neutral" variant="subtle">{{ t(`archive.kindOne.${item.kind.toLowerCase()}`) }}</UBadge></td>
-          <td>{{ shortDate(item.archivedAt, locale) }}</td>
-          <td>{{ item.archivedBy ?? '–' }}</td>
-          <td>
-            <UButton v-if="me.can('archive:restore')" color="neutral" variant="outline" size="sm" :aria-label="t('archive.restoreOf', { name: item.label })" data-testid="archive-restore" @click="restoring = item">
-              {{ t('common.restore') }}
-            </UButton>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <template v-else>
+    <div class="table-card hidden lg:block">
+      <table class="table-fixed" data-testid="archive-table">
+        <thead>
+          <tr>
+            <th scope="col" class="w-[30%]">{{ t('archive.what') }}</th>
+            <th scope="col" class="w-[16%]">{{ t('archive.type') }}</th>
+            <th scope="col" class="w-[16%]">{{ t('archive.when') }}</th>
+            <th scope="col" class="w-[22%]">{{ t('archive.by') }}</th>
+            <th scope="col" class="w-[16%]">{{ t('common.actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in archive.items" :key="`${item.kind}-${item.id}`" data-testid="archive-row">
+            <td class="font-medium">
+              <EmailAddress v-if="item.kind === 'ACCOUNT'" :email="item.label" />
+              <span v-else>{{ item.label }}</span>
+            </td>
+            <td><UBadge color="neutral" variant="subtle" class="max-w-full wrap-anywhere whitespace-normal">{{ t(`archive.kindOne.${item.kind.toLowerCase()}`) }}</UBadge></td>
+            <td>{{ shortDate(item.archivedAt, locale) }}</td>
+            <td><EmailAddress v-if="item.archivedBy?.includes('@')" :email="item.archivedBy" /><span v-else>{{ item.archivedBy ?? '–' }}</span></td>
+            <td>
+              <UButton v-if="me.can('archive:restore')" color="neutral" variant="outline" size="sm" class="whitespace-normal" :aria-label="t('archive.restoreOf', { name: item.label })" data-testid="archive-restore" @click="restoring = item">
+                {{ t('common.restore') }}
+              </UButton>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="divide-y divide-default rounded-2xl border border-default bg-default px-4 lg:hidden" :aria-label="t('archive.title')" data-testid="archive-list">
+      <li v-for="item in archive.items" :key="`${item.kind}-${item.id}`" class="grid grid-cols-1 gap-2 py-4" data-testid="archive-card">
+        <EmailAddress v-if="item.kind === 'ACCOUNT'" :email="item.label" class="font-medium" />
+        <p v-else class="wrap-anywhere font-medium">{{ item.label }}</p>
+        <div class="flex flex-wrap items-center gap-2 text-caption text-muted">
+          <UBadge color="neutral" variant="subtle">{{ t(`archive.kindOne.${item.kind.toLowerCase()}`) }}</UBadge>
+          <time :datetime="item.archivedAt">{{ shortDate(item.archivedAt, locale) }}</time>
+        </div>
+        <div v-if="item.archivedBy" class="flex min-w-0 flex-wrap gap-x-1 text-caption text-muted">
+          <span>{{ t('archive.by') }}</span>
+          <EmailAddress v-if="item.archivedBy.includes('@')" :email="item.archivedBy" />
+          <span v-else class="wrap-anywhere">{{ item.archivedBy }}</span>
+        </div>
+        <UButton v-if="me.can('archive:restore')" color="neutral" variant="outline" size="sm" class="justify-self-start" :aria-label="t('archive.restoreOf', { name: item.label })" data-testid="archive-restore" @click="restoring = item">
+          {{ t('common.restore') }}
+        </UButton>
+      </li>
+    </ul>
+  </template>
   <p class="text-caption text-muted" data-testid="archive-summary">{{ summary }}</p>
 
   <ConfirmDialog

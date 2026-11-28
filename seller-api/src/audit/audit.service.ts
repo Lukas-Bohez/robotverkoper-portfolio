@@ -13,6 +13,24 @@ export function yearRange(year: number): { from: Date; to: Date } {
   }
 }
 
+/**
+ * The moments a list is limited to: one calendar year (`year`), and/or everything before the start of a year
+ * (`beforeYear`). The archive chip uses the last one: it only holds what no year chip shows.
+ */
+export function createdBetween(year?: number | null, beforeYear?: number | null): { $gte?: Date; $lt?: Date } | null {
+  const range: { $gte?: Date; $lt?: Date } = {}
+  if (year) {
+    const { from, to } = yearRange(year)
+    range.$gte = from
+    range.$lt = to
+  }
+  if (beforeYear) {
+    const before = yearRange(beforeYear).from
+    range.$lt = range.$lt && range.$lt < before ? range.$lt : before
+  }
+  return range.$gte || range.$lt ? range : null
+}
+
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name)
@@ -46,16 +64,14 @@ export class AuditService {
 
   /**
    * The newest entries first. Entries in cold storage (older than a year) are only returned when asked for
-   * (`includeCold`), and `year` limits the list to one calendar year.
+   * (`includeCold`), `year` limits the list to one calendar year and `beforeYear` to what is older than that year.
    */
-  async latest(limit = 50, year?: number | null, includeCold = false): Promise<AuditEntry[]> {
+  async latest(limit = 50, year?: number | null, includeCold = false, beforeYear?: number | null): Promise<AuditEntry[]> {
     const take = Math.min(Math.max(Math.trunc(limit) || 1, 1), MAX_AUDIT_ENTRIES)
     const where: Record<string, unknown> = {}
     if (!includeCold) where.coldAt = null
-    if (year) {
-      const { from, to } = yearRange(year)
-      where.createdAt = { $gte: from, $lt: to }
-    }
+    const created = createdBetween(year, beforeYear)
+    if (created) where.createdAt = created
     return this.repository.find({ where: where as never, order: { createdAt: 'DESC' }, take })
   }
 }

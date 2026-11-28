@@ -20,6 +20,8 @@ export default defineConfig({
       workbox: {
         // The app shell works offline; every route is the same page (the router decides)
         navigateFallback: '/index.html',
+        // Map tiles require a network connection. Download the renderer only when a map is opened.
+        globIgnores: ['**/mapbox-gl-*.js'],
         // The API (another origin) is never cached: companies and robots must be live
       },
     }),

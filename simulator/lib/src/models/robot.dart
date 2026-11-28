@@ -66,7 +66,9 @@ enum CommandType {
   lock('LOCK'),
   stop('STOP'),
   returnHome('RETURN'),
-  beep('BEEP');
+  beep('BEEP'),
+  // The technician repaired the robot and says: go on with what you were doing (e.g. on to the customer)
+  resume('RESUME');
 
   const CommandType(this.apiName);
   final String apiName;

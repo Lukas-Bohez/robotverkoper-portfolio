@@ -2,7 +2,15 @@ import type { AddressInfo } from 'node:net'
 import { createClient, type Client } from 'graphql-ws'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { ADMIN, TECH, createTestApp, gql, type TestContext } from './utils/test-app.js'
-import { CALL_TECHNICIAN, CLAIM_DEFECT, CREATE_PAIRING, REQUEST_HELP } from './utils/operations.js'
+import {
+  ASSIGN_DEFECT,
+  CALL_TECHNICIAN,
+  CLAIM_DEFECT,
+  CREATE_PAIRING,
+  CREATE_DOSSIER,
+  REQUEST_HELP,
+  UPDATE_DOSSIER,
+} from './utils/operations.js'
 import { addAccount, createRobot, OTHER_TECH, reportDefect } from './utils/helpers.js'
 
 let ctx: TestContext
@@ -58,6 +66,23 @@ afterAll(async () => {
 beforeEach(() => ctx.reset())
 
 describe('realtime (GraphQL subscriptions over a websocket)', () => {
+  it('only sends the watched dossier id and requires a staff login', async () => {
+    const robot = await createRobot(ctx)
+    const makeDossier = async () =>
+      (await gql<{ createDossier: { id: string } }>(ctx.app, CREATE_DOSSIER, {
+        robotId: robot.id,
+        input: { kind: 'LOSS' },
+      })).data!.createDossier
+    const watched = await makeDossier()
+    const query = `subscription { dossierChanged(dossierId: "${watched.id}") }`
+    await expect(firstEvent(socket(null), query, async () => undefined)).rejects.toThrow()
+    const event = await firstEvent<{ dossierChanged: string }>(socket(ADMIN), query, async () => {
+      await makeDossier()
+      await gql(ctx.app, UPDATE_DOSSIER, { id: watched.id, input: { status: 'CLOSED' } })
+    })
+    expect(event).toEqual({ dossierChanged: watched.id })
+  })
+
   it('the seller sees a simulator appear without asking again', async () => {
     const event = await firstEvent<{ waitingPairingsChanged: { device: string; code: string }[] }>(
       socket(ADMIN),
@@ -107,10 +132,12 @@ describe('realtime (GraphQL subscriptions over a websocket)', () => {
       defectUpdated: { id: string; status: string; assignedTo: string }
     }>(socket(ADMIN), query, async () => {
       // The other defect changes first: the screen of the watched one must not hear that
+      await gql(ctx.app, ASSIGN_DEFECT, { id: other.id, technician: TECH }, TECH)
       await gql(ctx.app, CLAIM_DEFECT, { id: other.id }, TECH)
-      await gql(ctx.app, CLAIM_DEFECT, { id: watched.id }, TECH)
+      await gql(ctx.app, ASSIGN_DEFECT, { id: watched.id, technician: TECH }, TECH)
     })
-    expect(event.defectUpdated).toEqual({ id: watched.id, status: 'EN_ROUTE', assignedTo: TECH })
+    // The first thing the screen of the watched defect hears is that it was assigned (the other defect stays out)
+    expect(event.defectUpdated).toEqual({ id: watched.id, status: 'ASSIGNED', assignedTo: TECH })
   })
 
   it('the dashboard of a technician hears when an administrator calls for a technician', async () => {
@@ -143,7 +170,7 @@ describe('realtime (GraphQL subscriptions over a websocket)', () => {
     await addAccount(ctx, TECH, 'technician')
     await addAccount(ctx, OTHER_TECH, 'technician')
     const { id } = await reportDefect(ctx, (await createRobot(ctx)).id)
-    await gql(ctx.app, CLAIM_DEFECT, { id }, TECH)
+    await gql(ctx.app, ASSIGN_DEFECT, { id, technician: TECH }, TECH)
     const event = await firstEvent<{ technicianCalled: { kind: string; requestedBy: string } }>(
       socket(OTHER_TECH),
       'subscription { technicianCalled { kind requestedBy } }',

@@ -2,7 +2,7 @@ import { type CodegenConfig } from '@graphql-codegen/cli'
 
 /**
  * Generates the TypeScript types of the frontend from the GraphQL schema of the API (code first: the schema is
- * written by `npm run generate:graphql` in Lukas/seller-api, without starting the API or the database).
+ * written by `npm run generate:graphql` in seller-api, without starting the API or the database).
  */
 const config: CodegenConfig = {
   overwrite: true,

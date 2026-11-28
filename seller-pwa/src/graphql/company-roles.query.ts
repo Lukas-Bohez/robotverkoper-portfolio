@@ -143,6 +143,35 @@ export const SAVE_ROLE_AS_PRESET: TypedDocumentNode<
   }
 `
 
+export interface RolePresetInput {
+  names: LocalizedNames
+  permissions: string[]
+}
+
+export const CREATE_ROLE_PRESET: TypedDocumentNode<
+  { createRolePreset: RolePreset },
+  { language: string; input: RolePresetInput }
+> = gql`
+  ${PRESET_FIELDS}
+  mutation CreateRolePreset($language: String, $input: CreateRolePresetInput!) {
+    createRolePreset(input: $input) {
+      ...PresetFields
+    }
+  }
+`
+
+export const UPDATE_ROLE_PRESET: TypedDocumentNode<
+  { updateRolePreset: RolePreset },
+  { language: string; id: string; input: Partial<RolePresetInput> }
+> = gql`
+  ${PRESET_FIELDS}
+  mutation UpdateRolePreset($language: String, $id: ID!, $input: UpdateRolePresetInput!) {
+    updateRolePreset(id: $id, input: $input) {
+      ...PresetFields
+    }
+  }
+`
+
 export const APPLY_ROLE_PRESET: TypedDocumentNode<
   { applyRolePreset: RoleCopyResult },
   { id: string; input: { companyIds: string[] } }

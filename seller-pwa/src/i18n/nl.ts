@@ -23,7 +23,7 @@ export const nl = {
       tooMany: 'Te veel pogingen. Probeer het over enkele minuten opnieuw.',
       network: 'Geen verbinding. Controleer je internet en probeer opnieuw.',
       notConfigured:
-        'Inloggen is nog niet ingesteld op deze computer: de Firebase-waarden ontbreken in Lukas/seller-pwa/.env.',
+        'Inloggen is nog niet ingesteld op deze computer: de Firebase-waarden ontbreken in seller-pwa/.env.',
       unknown: 'Er ging iets mis. Probeer het opnieuw.',
     },
   },

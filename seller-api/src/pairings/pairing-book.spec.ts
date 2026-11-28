@@ -13,6 +13,9 @@ describe('PairingBook', () => {
       apiKey: 'rb_abc',
       robotName: 'Food Robot 2',
       platformUrl: 'http://x/graphql',
+      robotStatus: 'DEFECT',
+      defect: 'Sensor vast',
+      defectCode: 'E-STUCK',
     })
     expect(book.waiting(), 'a simulator that got its key no longer waits').toHaveLength(0)
     expect(book.collect(id, secret)).toEqual({
@@ -20,6 +23,12 @@ describe('PairingBook', () => {
       apiKey: 'rb_abc',
       robotName: 'Food Robot 2',
       platformUrl: 'http://x/graphql',
+      // The simulator starts like the app shows the robot
+      robotStatus: 'DEFECT',
+      defect: 'Sensor vast',
+      defectCode: 'E-STUCK',
+      lat: null,
+      lng: null,
     })
     expect(() => book.collect(id, secret)).toThrow(
       expect.objectContaining({ code: 'pairing_not_found' }),

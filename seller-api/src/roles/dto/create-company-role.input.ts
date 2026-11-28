@@ -15,7 +15,7 @@ export class CreateCompanyRoleInput {
   @Field(() => LocalizedNames, {
     nullable: true,
     description:
-      'The name in the other languages (a language that is left out falls back to English)',
+      'The name in every language (a language that is left out or empty falls back to English)',
   })
   @IsOptional()
   @ValidateNested()
@@ -36,7 +36,11 @@ export class UpdateCompanyRoleInput {
   @Length(2, 40)
   name?: string
 
-  @Field(() => LocalizedNames, { nullable: true })
+  @Field(() => LocalizedNames, {
+    nullable: true,
+    description:
+      'The name in every language. A language you send is replaced, null or an empty value clears it, and a language you leave out keeps its name',
+  })
   @IsOptional()
   @ValidateNested()
   @Type(() => LocalizedNames)

@@ -10,7 +10,7 @@ import { SeedService } from '../../src/seed/seed.service.js'
 import { FakePlatform } from './fake-platform.js'
 
 export const ADMIN = 'docent@howest.be'
-export const OWNER = 'lukasbohez@gmail.com'
+export const OWNER = 'lukas@example.com'
 export const TECH = 'technieker@fabrikant.example'
 
 export interface TestContext {

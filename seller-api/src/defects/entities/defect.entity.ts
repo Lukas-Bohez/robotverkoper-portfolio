@@ -8,8 +8,10 @@ import {
   UpdateDateColumn,
 } from 'typeorm'
 import { RobotCondition } from '../../entities/robot-condition.entity.js'
+import { problemCodeOf } from '../problem-code.js'
 import { Location } from '../../entities/location.entity.js'
 import { DefectResolution, DefectSeverity } from '../enums/defect.enums.js'
+import { RobotCheckItem } from './robot-check-item.js'
 
 /**
  * A defect of a robot. The robot and the company are kept as ids (the platform ids) and shown through
@@ -38,6 +40,15 @@ export class Defect {
   @Column()
   summary: string
 
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'The problem behind the summary as a code (E-TILT, E-SHAKE, E-STUCK, E-THEFT) when the robot reported it itself: an app says it in its own language. Null when a person wrote the summary.',
+  })
+  get problemCode(): string | null {
+    return problemCodeOf(this)
+  }
+
   @Field(() => DefectSeverity)
   @Column()
   severity: DefectSeverity
@@ -46,10 +57,38 @@ export class Defect {
   @Column()
   reportedBy: string
 
-  /** The technician who took the defect (the e-mail address) */
+  /** The technician who works on the defect (the e-mail address): chosen by the dispatcher, or by the technician */
   @Field(() => String, { nullable: true })
   @Column({ nullable: true })
   assignedTo: string | null
+
+  @Field(() => String, {
+    nullable: true,
+    description: 'Who assigned it: the dispatcher, or the technician himself',
+  })
+  @Column({ nullable: true })
+  assignedBy?: string | null
+
+  @Field(() => Date, { nullable: true, description: 'When it was assigned' })
+  @Column({ nullable: true })
+  assignedAt?: Date | null
+
+  @Field(() => Date, { nullable: true })
+  @Column({ nullable: true })
+  reopenedAt?: Date | null
+
+  @Field(() => String, { nullable: true })
+  @Column({ nullable: true })
+  reopenedBy?: string | null
+
+  @Field(() => Date, { nullable: true })
+  @Column({ nullable: true })
+  previousResolvedAt?: Date | null
+
+  @Field(() => DefectResolution, { nullable: true })
+  @Column({ nullable: true })
+  previousResolution?: DefectResolution | null
+
 
   @Field(() => Date, {
     nullable: true,
@@ -86,6 +125,10 @@ export class Defect {
   @Field(() => ID, { nullable: true })
   @Column({ nullable: true })
   replacementRobotId: string | null
+
+  /** What the technician saw to be fine or not when the robot was replaced (shown by the `robotCheck` field of the resolver) */
+  @Column({ type: 'simple-json', nullable: true })
+  robotCheck?: RobotCheckItem[] | null
 
   /** The condition of the robot when the defect was reported: cargo, tilt, battery, lid, temperature */
   @Field(() => RobotCondition, { nullable: true })

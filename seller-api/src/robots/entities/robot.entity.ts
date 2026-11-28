@@ -109,8 +109,17 @@ export class Robot {
   @Field(() => RobotStatus)
   status: RobotStatus
 
-  @Field(() => ID, { nullable: true })
+  @Field(() => ID, {
+    nullable: true,
+    description: 'The oldest open defect of the robot (see openDefectIds for all of them)',
+  })
   openDefectId: string | null
+
+  @Field(() => [ID], {
+    description:
+      'Every defect of the robot that is not solved yet, the oldest first. The robot is defective as long as there is one: each defect is closed on its own.',
+  })
+  openDefectIds: string[]
 }
 
 @ObjectType()

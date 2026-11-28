@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -22,6 +21,8 @@ enum LogKind {
   apiRestored,
   pinAccepted,
   pinRejected,
+  hardwareShort,
+  hardwareLong,
 }
 
 /// The weather the robot drives in: the colder, the faster the battery drains
@@ -39,9 +40,6 @@ enum Weather {
   final int celsius;
 }
 
-/// The GPS signal that the robot reports: its real position, with noise, or a random one
-enum GpsSpoof { off, noise, random }
-
 class LogEntry {
   const LogEntry(this.at, this.kind, [this.detail]);
   final DateTime at;
@@ -57,36 +55,64 @@ class RobotSimulator extends ChangeNotifier {
   RobotSimulator({
     required this.api,
     required this.name,
-    this.home = const LatLng(50.82473, 3.24975),
+    LatLng? home,
+    LatLng? at,
     List<Compartment>? compartments,
     this.speed = 1.4,
     DateTime Function()? clock,
-    Random? random,
-  }) : position = home,
-       _random = random ?? Random(),
+    double Function()? random,
+    double startBattery = 100,
+    RobotStatus startStatus = RobotStatus.available,
+    this.problem,
+    this.problemCode,
+    // A robot that starts somewhere lives there until its first trip says where its shop is: it charges there
+  }) : home = home ?? at ?? defaultShop,
+       position = at ?? home ?? defaultShop,
+       battery = startBattery,
+       status = startStatus,
+       _clock = clock ?? DateTime.now,
+       _roll = random ?? _random.nextDouble,
        compartments =
            compartments ??
            // A robot has exactly one compartment (the contract keeps the list
            // shape, with one element)
-           [Compartment(index: 0, temperature: TemperatureType.neutral)],
-       _clock = clock ?? DateTime.now;
+           [Compartment(index: 0, temperature: TemperatureType.neutral)];
 
   final RobotApi api;
   final String name;
 
-  /// The robot station, where the robot returns after a trip
-  final LatLng home;
+  /// The shop of the demo, where a robot lives that was not told where it starts
+  static const defaultShop = LatLng(50.82473, 3.24975);
+
+  /// The shop of the robot: where it lives and returns to after a trip. It is the place where the robot
+  /// loads, so a new trip sets it; before the first trip it is the place the robot starts at.
+  LatLng home;
 
   /// Walking pace in metres per second (the robots drive on sidewalks)
   final double speed;
   final DateTime Function() _clock;
-  final Random _random;
+  final double Function() _roll;
+  static final _random = Random();
 
   /// Battery use in percent per metre
   static const double drainPerMetre = 0.01;
 
+  /// The shop charges a robot that stands there: percent per second (at 10× a minute from empty to full)
+  static const double chargePerSecond = 1.2;
+
+  /// Under this the robot does not take a new trip: it goes back to the shop to charge first
+  static const double enoughToWork = 20;
+
+  /// Within this many metres of its shop the robot counts as "at the shop"
+  static const double atShopMetres = 20;
+
+  /// How often the robot checks whether something happens to it by itself
+  static const Duration problemEvery = Duration(seconds: 30);
+
+  /// How likely it is that it then reports a problem (a bump, a stuck wheel, a tilt)
+  static const double problemChance = 0.2;
+
   Weather weather = Weather.mild;
-  GpsSpoof gpsSpoof = GpsSpoof.off;
 
   /// Who this robot is (from the platform); null in demo mode until it is loaded
   RobotProfile? profile;
@@ -95,13 +121,19 @@ class RobotSimulator extends ChangeNotifier {
   /// The last answer to a PIN that was typed on the robot (null: nothing wrong)
   String? pinMessage;
 
-  RobotStatus status = RobotStatus.available;
+  RobotStatus status;
   LatLng position;
-  double battery = 100;
+  double battery;
+
+  /// Why the company says this robot does not work (null: nothing known)
+  String? problem;
+
+  /// The same problem as a code (`E-STUCK`...), when the robot reported it itself: shown in the language of the app
+  String? problemCode;
   final List<Compartment> compartments;
 
-  /// 1×, 5× or 10×: speeds up driving (not the network)
-  int timeFactor = 1;
+  /// The demo always runs at 10×: at walking speed a trip takes minutes, and this is a demonstration
+  static const int timeFactor = 10;
 
   Trip? trip;
   RoutePath? _path;
@@ -110,6 +142,9 @@ class RobotSimulator extends ChangeNotifier {
   int _nextStop = 0;
   RobotStatus? _beforeProblem;
   final Set<String> _finishedTrips = {};
+
+  /// The robot was recovered (button, app) and the platform has not heard it yet: the next round tells it
+  bool _recoveredToTell = false;
   final List<TelemetryEvent> _pendingEvents = [];
   final List<LogEntry> log = [];
   String? lastError;
@@ -120,8 +155,15 @@ class RobotSimulator extends ChangeNotifier {
   VoidCallback? onAlert;
   VoidCallback? onBeep;
 
+  /// The ESP32 node (hardware/) beeps with the robot on BEEP: the technician hears where the robot is
+  VoidCallback? onNodeBeep;
+
   Timer? _tickTimer;
   Timer? _syncTimer;
+  Timer? _problemTimer;
+
+  /// The robot stands at its shop (there it charges, and nothing happens to it)
+  bool get atShop => distanceBetween(position, home) <= atShopMetres;
 
   RoutePath? get path => _path;
   TripStop? get nextStop {
@@ -137,38 +179,39 @@ class RobotSimulator extends ChangeNotifier {
   void start({
     Duration tick = const Duration(milliseconds: 200),
     Duration syncEvery = const Duration(seconds: 2),
+    bool problems = true,
   }) {
     stopTimers();
     _tickTimer = Timer.periodic(tick, (_) => advance(tick * timeFactor));
     _syncTimer = Timer.periodic(syncEvery, (_) => unawaited(sync()));
+    // A robot that works all day sometimes hits something: it reports that by itself, so a technician
+    // has something real to solve during a demonstration
+    if (problems) {
+      _problemTimer = Timer.periodic(problemEvery, (_) => maybeProblem());
+    }
     unawaited(sync());
   }
 
   void stopTimers() {
     _tickTimer?.cancel();
     _syncTimer?.cancel();
+    _problemTimer?.cancel();
     _tickTimer = null;
     _syncTimer = null;
+    _problemTimer = null;
   }
+
+  bool _disposed = false;
 
   @override
   void dispose() {
+    _disposed = true;
     stopTimers();
     super.dispose();
   }
 
-  void setGpsSpoof(GpsSpoof value) {
-    gpsSpoof = value;
-    notifyListeners();
-  }
-
   void setWeather(Weather value) {
     weather = value;
-    notifyListeners();
-  }
-
-  void setTimeFactor(int factor) {
-    timeFactor = factor;
     notifyListeners();
   }
 
@@ -177,12 +220,20 @@ class RobotSimulator extends ChangeNotifier {
   /// Moves the robot for [elapsed] of simulated time
   void advance(Duration elapsed) {
     final path = _path;
-    if (path == null || !status.isMoving) return;
+    final seconds = elapsed.inMicroseconds / 1e6;
+    if (path == null || !status.isMoving) {
+      // Standing at the shop: the battery goes up there, and the robot says so
+      charge(seconds);
+      return;
+    }
     final before = travelled;
-    travelled = (travelled + speed * elapsed.inMicroseconds / 1e6).clamp(
-      0,
-      path.length,
-    );
+    // The robot never drives past the stop it is going to, however long the step is: it stops there, and the
+    // battery is only used for the metres it really drove
+    final limit =
+        status == RobotStatus.returning || _nextStop >= _stopDistances.length
+        ? path.length
+        : _stopDistances[_nextStop].clamp(before, path.length);
+    travelled = (travelled + speed * seconds).clamp(0, limit);
     position = path.pointAt(travelled);
     battery =
         (battery -
@@ -192,6 +243,17 @@ class RobotSimulator extends ChangeNotifier {
                     (profile?.drainFactor ?? 1))
             .clamp(0, 100);
     _checkArrival();
+    notifyListeners();
+  }
+
+  /// The shop charges the robot while it stands there with nothing to do (the demo has no charging station)
+  void charge(double seconds) {
+    if (status != RobotStatus.available && status != RobotStatus.charging) {
+      return;
+    }
+    if (trip != null || !atShop || battery >= 100) return;
+    battery = (battery + chargePerSecond * seconds).clamp(0, 100);
+    status = battery >= 100 ? RobotStatus.available : RobotStatus.charging;
     notifyListeners();
   }
 
@@ -219,8 +281,30 @@ class RobotSimulator extends ChangeNotifier {
     unawaited(sync()); // report the arrival right away
   }
 
+  /// The battery a trip needs, there and back, in the weather of now, with a little to spare. The robot waits at
+  /// the shop (and charges) until it has that, so it never runs dry on the road. Capped at a full battery.
+  double batteryNeededFor(Trip next) {
+    final stopPoints = [for (final stop in next.stops) stop.position];
+    final route = next.route.length >= 2
+        ? next.route
+        : [position, ...stopPoints];
+    final metres = route.length >= 2 ? RoutePath(route).length : 0.0;
+    final needed =
+        2 *
+            metres *
+            drainPerMetre *
+            weather.drainFactor *
+            (profile?.drainFactor ?? 1) +
+        5;
+    return needed.clamp(enoughToWork, 100).toDouble();
+  }
+
   void _startTrip(Trip next) {
     trip = next;
+    // The robot lives at the shop it loads at: that is where it comes back to
+    if (next.stops.isNotEmpty && next.stops.first.kind == StopKind.pickup) {
+      home = next.stops.first.position;
+    }
     final stopPoints = [for (final stop in next.stops) stop.position];
     final route = next.route.length >= 2
         ? next.route
@@ -274,13 +358,36 @@ class RobotSimulator extends ChangeNotifier {
 
   void _arriveHome() {
     final finished = trip;
-    if (finished != null) _finishedTrips.add(finished.id);
+    if (finished != null) {
+      // The robot never drives a finished trip (or one that was cut short) again: a platform that gives an order back
+      // and offers it again gives it a new trip id (CONTRACT.md)
+      _finishedTrips.add(finished.id);
+      unawaited(_tellTripFinished(finished.id));
+    }
     trip = null;
     _path = null;
     travelled = 0;
     position = home;
-    status = RobotStatus.available;
+    // Back at the shop: whatever was still aboard (food that is no longer fit to eat) is handed in
+    for (final compartment in compartments) {
+      compartment
+        ..loaded = false
+        ..lidOpen = false
+        ..locked = true;
+    }
+    status = battery >= 100 ? RobotStatus.available : RobotStatus.charging;
     _log(LogKind.returnedHome);
+    // Back at the shop with nothing to do: ask for the next order at once, not at the next round of syncs
+    unawaited(sync());
+  }
+
+  /// The trip is over: the platform may use it, the demo API hands out the next trip. Never a reason to fail.
+  Future<void> _tellTripFinished(String tripId) async {
+    try {
+      await api.tripFinished(tripId);
+    } on Object {
+      // Nobody listens: the robot just asks for work again
+    }
   }
 
   // ── at the shop and the customer ────────────────────────────────
@@ -361,6 +468,18 @@ class RobotSimulator extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Now and then something happens to the robot by itself: a bump, a stuck wheel. It reports that, so a
+  /// technician has something real to solve during the demonstration. At its own shop nothing happens to it.
+  void maybeProblem() {
+    if (status.isProblem || status == RobotStatus.manualOverride) return;
+    // A robot that stands still at its own shop is safe; one that is on its way is not
+    final idle =
+        status == RobotStatus.available || status == RobotStatus.charging;
+    if (idle && atShop) return;
+    if (_roll() >= problemChance) return;
+    report(_roll() < 0.5 ? TelemetryEvent.tilted : TelemetryEvent.stuck);
+  }
+
   void _enterProblem(RobotStatus problem) {
     if (!status.isProblem && status != RobotStatus.manualOverride) {
       _beforeProblem = status;
@@ -368,12 +487,30 @@ class RobotSimulator extends ChangeNotifier {
     status = problem;
   }
 
+  /// The button of the ESP32 node was pressed (hardware/README.md). A short press is the technician who solved the
+  /// problem; a long press (1.5 s) plays one: the robot gets stuck, the same as the scenario button "stuck".
+  void hardwareButton({required bool long}) {
+    _log(long ? LogKind.hardwareLong : LogKind.hardwareShort);
+    final inProblem = status.isProblem || status == RobotStatus.manualOverride;
+    if (!long && inProblem) {
+      recover();
+    } else if (long && !inProblem) {
+      report(TelemetryEvent.stuck);
+    } else {
+      notifyListeners();
+    }
+  }
+
   /// A technician solved the problem: continue where the robot was
   void recover() {
     if (!status.isProblem && status != RobotStatus.manualOverride) return;
     status = _beforeProblem ?? RobotStatus.available;
     _beforeProblem = null;
+    problem = null;
+    _recoveredToTell = true;
     _log(LogKind.recovered);
+    // Tell the platform at once: the website of the seller closes the defects of this robot
+    unawaited(sync());
     notifyListeners();
   }
 
@@ -393,6 +530,8 @@ class RobotSimulator extends ChangeNotifier {
       case CommandType.lock:
         // At the shop, LOCK means: the order is in, close up and leave
         if (status == RobotStatus.loading) markLoaded();
+        // At the customer, LOCK means: the order was taken, close up and go home
+        if (status == RobotStatus.atDropoff) closeLids();
         for (final compartment in compartments) {
           compartment
             ..lidOpen = false
@@ -401,13 +540,22 @@ class RobotSimulator extends ChangeNotifier {
       case CommandType.stop:
         _enterProblem(RobotStatus.manualOverride);
       case CommandType.returnHome:
+        // A technician sent the robot back to the shop: whatever was wrong is solved
         _beforeProblem = null;
+        problem = null;
         _returnHome();
       case CommandType.beep:
         onBeep?.call();
+        onNodeBeep?.call();
+      case CommandType.resume:
+        recover();
     }
     _log(LogKind.command, command.type.apiName);
   }
+
+  bool _holdsBack(RobotCommand command) =>
+      (status.isProblem || status == RobotStatus.manualOverride) &&
+      (command.type == CommandType.lock || command.type == CommandType.unlock);
 
   Compartment? _compartment(int? index) => index == null
       ? null
@@ -415,22 +563,8 @@ class RobotSimulator extends ChangeNotifier {
 
   // ── talking to the platform ─────────────────────────────────────
 
-  /// The position that goes to the platform: the real one, with noise, or a random one near the station
-  LatLng get reportedPosition {
-    double jitter(double metres) =>
-        (_random.nextDouble() - 0.5) * 2 * metres / 111000;
-    return switch (gpsSpoof) {
-      GpsSpoof.off => position,
-      GpsSpoof.noise => LatLng(
-        position.lat + jitter(8),
-        position.lng + jitter(8),
-      ),
-      GpsSpoof.random => LatLng(home.lat + jitter(400), home.lng + jitter(400)),
-    };
-  }
-
   Telemetry telemetry([TelemetryEvent? event]) => Telemetry(
-    position: reportedPosition,
+    position: position,
     battery: battery,
     compartments: [for (final c in compartments) c.toTelemetry()],
     temperature: weather.celsius.toDouble(),
@@ -479,14 +613,38 @@ class RobotSimulator extends ChangeNotifier {
         }
       }
 
+      await _reportCondition();
+
+      // Solved on the robot itself: the platform hears it, and the seller's website closes the defects of this robot.
+      // When the platform cannot be reached the flag stays and the next round tries again.
+      if (_recoveredToTell) {
+        await api.reportRecovered();
+        _recoveredToTell = false;
+      }
+
       for (final command in await api.pendingCommands()) {
+        // A robot in trouble cannot load or hand over an order. The platform keeps the command until the robot can do
+        // it: acknowledging it now would lose it, and the robot would wait for it for ever after the repair.
+        if (_holdsBack(command)) continue;
         _execute(command);
         await api.acknowledge(command.id);
       }
 
-      if (status == RobotStatus.available && trip == null) {
+      if (status.isProblem || status == RobotStatus.manualOverride) {
+        // Nothing to ask: the robot stands still until a technician looks at it
+      } else if (trip == null && battery < enoughToWork && !atShop) {
+        // Too empty to work: first back to the shop, where it charges
+        _returnHome();
+      } else if ((status == RobotStatus.available ||
+              status == RobotStatus.charging) &&
+          trip == null &&
+          battery >= enoughToWork) {
         final next = await api.activeTrip();
-        if (next != null && !_finishedTrips.contains(next.id)) _startTrip(next);
+        if (next != null &&
+            !_finishedTrips.contains(next.id) &&
+            battery >= batteryNeededFor(next)) {
+          _startTrip(next);
+        }
       }
 
       if (lastError != null) {
@@ -500,12 +658,35 @@ class RobotSimulator extends ChangeNotifier {
       lastError = '$error';
     } finally {
       _syncing = false;
-      notifyListeners();
+      // A round can end after the screen is gone (the robot was let go while it talked to the platform)
+      if (!_disposed) notifyListeners();
     }
     // Events and button presses that came in during this sync go out right away, not 2 s later
     final again = _syncAgain || _pendingEvents.isNotEmpty;
     _syncAgain = false;
-    if (again && lastError == null) unawaited(sync());
+    if (again && lastError == null && !_disposed) unawaited(sync());
+  }
+
+  /// What the sensor of the robot measures in degrees (the ESP32 node), null when there is no sensor. The robot tells it
+  /// as the temperature of its compartment, so the website shows the same as the app.
+  double? sensorTemperature;
+
+  /// Whether the robot carries something, and its temperature, are told by the robot itself (only when they change;
+  /// the temperature per whole degree, so a reading that flickers does not make the robot talk all the time)
+  bool? _reportedCargo;
+  int? _reportedTemperature;
+
+  Future<void> _reportCondition() async {
+    final carrying = compartments.any((c) => c.loaded);
+    final measured = sensorTemperature;
+    final degrees = measured?.round();
+    if (carrying == _reportedCargo && degrees == _reportedTemperature) return;
+    await api.reportCondition(
+      hasCargo: carrying,
+      compartmentTemp: degrees?.toDouble(),
+    );
+    _reportedCargo = carrying;
+    _reportedTemperature = degrees;
   }
 
   void _log(LogKind kind, [String? detail]) {

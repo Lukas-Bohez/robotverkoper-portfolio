@@ -10,6 +10,7 @@ import '../api/pairing_watcher.dart';
 import '../sensors/device.dart';
 import 'fleet_screen.dart';
 import 'widgets/language_menu.dart';
+import 'widgets/robot_picker.dart';
 
 enum ConnectMode { demo, platform }
 
@@ -22,7 +23,8 @@ bool isHttpUrl(String value) {
 }
 
 /// The address of the seller API that hands this simulator the key of a new robot
-const defaultSellerApi = 'http://localhost:4200';
+// 127.0.0.1, not localhost: the seller API listens on IPv4 only, while localhost may resolve to ::1
+const defaultSellerApi = 'http://127.0.0.1:4200';
 const _sellerApiKey = 'sellerApi';
 
 /// Choose demo mode or connect to the platform with the API key of a robot.
@@ -42,11 +44,12 @@ class ConnectScreen extends StatefulWidget {
 }
 
 class _ConnectScreenState extends State<ConnectScreen> {
-  ConnectMode _mode = ConnectMode.platform;
+  /// The app starts in demo mode: it works without the platform, without a key and without the internet
+  ConnectMode _mode = ConnectMode.demo;
   DemoKind _demoKind = DemoKind.food;
   bool _demoPin = false;
   final _name = TextEditingController(text: 'Robot #1');
-  final _url = TextEditingController(text: 'http://localhost:3000/graphql');
+  final _url = TextEditingController(text: 'http://127.0.0.1:4100/graphql');
   // The API key of the demo robot that the seed creates (see the Robots page of the platform)
   final _key = TextEditingController(text: 'demo-robot-key-0001');
   final _sellerApi = TextEditingController(text: defaultSellerApi);
@@ -60,6 +63,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   /// The robot of the last key that arrived by itself
   String? _receivedFrom;
+
+  /// The robot chosen by company in the list, and whether its key is being fetched
+  FleetRobot? _picked;
+  bool _connecting = false;
 
   @override
   void initState() {
@@ -116,6 +123,13 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   void _sellerApiChanged(String value) {
     _restart?.cancel();
+    _pairing.stop();
+    if (_picked != null || _receivedFrom != null) {
+      setState(() {
+        _picked = null;
+        _receivedFrom = null;
+      });
+    }
     _restart = Timer(const Duration(milliseconds: 700), () async {
       if (isHttpUrl(value)) {
         try {
@@ -127,38 +141,143 @@ class _ConnectScreenState extends State<ConnectScreen> {
           // Not kept: it applies until the app closes
         }
       }
+      if (mounted) setState(() {}); // the list of robots follows the address
       _startPairing();
     });
   }
 
-  void _start() {
-    if (!_form.currentState!.validate()) return;
-    final name = _name.text.trim();
-    final endpoint = Uri.parse(_url.text.trim());
-    final entry = _mode == ConnectMode.demo
-        ? FleetEntry.demo(name, _demoKind, unlockOnDevice: _demoPin)
-        : FleetEntry.platform(name, endpoint, _key.text.trim());
-    final platform = _mode == ConnectMode.platform;
-    // The fleet screen takes over the waiting: more robots from the seller join by themselves
+  void _showConnectionMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openFleet(
+    List<FleetEntry> entries, {
+    Uri? endpoint,
+    Uri? sellerApi,
+  }) async {
     _pairing.stop();
-    Navigator.of(context)
-        .push(
-          MaterialPageRoute<void>(
-            builder: (_) => FleetScreen(
-              first: entry,
-              endpoint: platform ? endpoint : null,
-              unlockOnDevice: _demoPin,
-              sellerApi: platform && widget.pairingEnabled
-                  ? Uri.tryParse(_sellerApi.text.trim())
-                  : null,
-              pairingClientFactory: widget.pairingClientFactory,
-            ),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FleetScreen(
+          first: entries.first,
+          extra: entries.skip(1).toList(),
+          endpoint: endpoint,
+          unlockOnDevice: _demoPin,
+          sellerApi: sellerApi,
+          pairingClientFactory: widget.pairingClientFactory,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _receivedFrom = null);
+    _startPairing();
+  }
+
+  FleetEntry _pairedEntry(
+    FleetRobot robot,
+    PairingDelivery delivery,
+    Uri fallback, {
+    FleetCompany? company,
+  }) {
+    final given = Uri.tryParse(delivery.platformUrl);
+    return FleetEntry.platform(
+      delivery.robotName.isEmpty ? robot.name : delivery.robotName,
+      given != null && isHttpAddress(given) ? given : fallback,
+      delivery.apiKey,
+      companyId: company?.id,
+      companyName: company?.name,
+      fleet: robot,
+    );
+  }
+
+  Future<void> _startFleet() async {
+    if (_connecting || !isHttpUrl(_sellerApi.text) || !isHttpUrl(_url.text)) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final sellerApi = Uri.parse(_sellerApi.text.trim());
+    final fallback = Uri.parse(_url.text.trim());
+    setState(() => _connecting = true);
+    final entries = <FleetEntry>[];
+    var failed = 0;
+    try {
+      final client = widget.pairingClientFactory(sellerApi);
+      for (final company in await client.fleet()) {
+        for (final robot in company.robots) {
+          if (!mounted) return;
+          try {
+            final delivery = await client.connect(robot);
+            entries.add(
+              _pairedEntry(robot, delivery, fallback, company: company),
+            );
+          } on Object {
+            failed++;
+          }
+        }
+      }
+    } on Object {
+      if (mounted) _showConnectionMessage(l10n.pairUnreachable);
+      return;
+    } finally {
+      if (mounted) setState(() => _connecting = false);
+    }
+
+    if (!mounted) return;
+    if (entries.isEmpty) {
+      _showConnectionMessage(
+        failed == 0 ? l10n.fleetEmpty : l10n.pairUnreachable,
+      );
+      return;
+    }
+    if (failed > 0) _showConnectionMessage(l10n.fleetPartial);
+    await _openFleet(entries, endpoint: fallback, sellerApi: sellerApi);
+  }
+
+  Future<void> _start() async {
+    if (_connecting || !_form.currentState!.validate()) return;
+    final name = _name.text.trim();
+    if (_mode == ConnectMode.demo) {
+      final entries = [
+        FleetEntry.demo(name, _demoKind, unlockOnDevice: _demoPin),
+        for (final (index, kind)
+            in DemoKind.values.where((kind) => kind != _demoKind).indexed)
+          FleetEntry.demo(
+            'Robot #${index + 2}',
+            kind,
+            unlockOnDevice: _demoPin,
           ),
-        )
-        .then((_) {
-          _receivedFrom = null;
-          _startPairing();
-        });
+      ];
+      await _openFleet(entries);
+      return;
+    }
+
+    final endpoint = Uri.parse(_url.text.trim());
+    final sellerApi = widget.pairingEnabled && isHttpUrl(_sellerApi.text)
+        ? Uri.parse(_sellerApi.text.trim())
+        : null;
+    final picked = sellerApi == null ? null : _picked;
+    FleetEntry entry;
+    if (picked == null) {
+      entry = FleetEntry.platform(name, endpoint, _key.text.trim());
+    } else {
+      setState(() => _connecting = true);
+      try {
+        final delivery = await widget
+            .pairingClientFactory(sellerApi!)
+            .connect(picked);
+        if (!mounted) return;
+        entry = _pairedEntry(picked, delivery, endpoint);
+      } on Object {
+        if (mounted) {
+          _showConnectionMessage(AppLocalizations.of(context).pairUnreachable);
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _connecting = false);
+      }
+    }
+    await _openFleet([entry], endpoint: endpoint, sellerApi: sellerApi);
   }
 
   @override
@@ -205,10 +324,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
                     ),
                   ],
                   selected: {_mode},
-                  onSelectionChanged: (selection) {
-                    setState(() => _mode = selection.first);
-                    _startPairing();
-                  },
+                  onSelectionChanged: _connecting
+                      ? null
+                      : (selection) {
+                          setState(() => _mode = selection.first);
+                          _startPairing();
+                        },
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -242,6 +363,22 @@ class _ConnectScreenState extends State<ConnectScreen> {
                     ),
                   )
                 else ...[
+                  if (widget.pairingEnabled && isHttpUrl(_sellerApi.text)) ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: RobotPicker(
+                          sellerApi: Uri.parse(_sellerApi.text.trim()),
+                          clientFactory: widget.pairingClientFactory,
+                          onSelected: (robot) => setState(() {
+                            _picked = robot;
+                            if (robot != null) _name.text = robot.name;
+                          }),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (widget.pairingEnabled) ...[
                     const SizedBox(height: 16),
                     _PairingCard(
@@ -257,6 +394,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                     controller: _url,
                     decoration: InputDecoration(labelText: l10n.apiUrl),
                     keyboardType: TextInputType.url,
+                    onChanged: (_) => setState(() {}),
                     validator: (value) =>
                         isHttpUrl(value ?? '') ? null : l10n.apiUrlInvalid,
                   ),
@@ -268,7 +406,10 @@ class _ConnectScreenState extends State<ConnectScreen> {
                       labelText: l10n.apiKey,
                       helperText: l10n.apiKeyHint,
                     ),
-                    validator: (value) => (value ?? '').trim().isEmpty
+                    enabled: _picked == null && !_connecting,
+                    obscureText: true,
+                    validator: (value) =>
+                        _picked == null && (value ?? '').trim().isEmpty
                         ? l10n.apiKeyRequired
                         : null,
                   ),
@@ -276,10 +417,28 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   key: const Key('start'),
-                  onPressed: _start,
+                  onPressed: _connecting ? null : _start,
                   icon: const Icon(LucideIcons.play),
                   label: Text(l10n.start),
                 ),
+                if (_mode == ConnectMode.platform && widget.pairingEnabled) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const Key('start-fleet'),
+                    onPressed:
+                        _connecting ||
+                            !isHttpUrl(_sellerApi.text) ||
+                            !isHttpUrl(_url.text)
+                        ? null
+                        : _startFleet,
+                    icon: const Icon(LucideIcons.layers),
+                    label: Text(l10n.startFleet),
+                  ),
+                ],
+                if (_connecting) ...[
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(semanticsLabel: l10n.connecting),
+                ],
               ],
             ),
           ),

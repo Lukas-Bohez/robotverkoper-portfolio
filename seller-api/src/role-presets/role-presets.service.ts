@@ -71,6 +71,31 @@ export class RolePresetsService {
     return Object.fromEntries(given.map((code) => [code, names[code]!.trim()])) as LocalizedNames
   }
 
+  /**
+   * The names after an edit. A language the screen sends is replaced; an empty value (or null) clears it, so a wrong
+   * translation can be taken away again. A language that is left out keeps its name, so a screen can change one
+   * translation without wiping the other three. At least one name has to stay.
+   */
+  private mergeNames(
+    existing: LocalizedNames | null | undefined,
+    patch: LocalizedNames,
+  ): LocalizedNames {
+    const names: LocalizedNames = Object.fromEntries(
+      LANGUAGES.flatMap((code) => {
+        const value = existing?.[code]
+        return typeof value === 'string' && value.trim() !== '' ? [[code, value.trim()]] : []
+      }),
+    )
+    for (const code of LANGUAGES) {
+      const value = patch[code]
+      if (value === undefined) continue
+      const trimmed = typeof value === 'string' ? value.trim() : ''
+      if (trimmed === '') delete names[code]
+      else names[code] = trimmed
+    }
+    return this.checkNames(names)
+  }
+
   async create(actor: string, input: CreateRolePresetInput): Promise<RolePreset> {
     const saved = await this.repository.save(
       this.repository.create({
@@ -101,7 +126,7 @@ export class RolePresetsService {
 
   async update(actor: string, id: string, input: UpdateRolePresetInput): Promise<RolePreset> {
     const preset = await this.findOne(id)
-    if (input.names) preset.names = this.checkNames(input.names)
+    if (input.names) preset.names = this.mergeNames(preset.names, input.names)
     if (input.permissions) preset.permissions = this.checkPermissions(input.permissions)
     const saved = await this.repository.save(preset)
     await this.audit.record(actor, 'role-preset.updated', id, localizedName(saved.names, 'nl', id))

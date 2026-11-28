@@ -6,12 +6,14 @@ import { AuditService } from '../audit/audit.service.js'
 import { CompaniesService } from '../companies/companies.service.js'
 import { DomainException, isPlatformUnavailable } from '../common/domain-exception.js'
 import { PlatformSource } from '../common/graphql/platform-source.js'
+import { anonymousAddress, anonymousCargo, anonymousLocation } from '../common/utils/anonymous.js'
 import { Defect } from '../defects/entities/defect.entity.js'
 import { RobotCondition } from '../entities/robot-condition.entity.js'
 import { LidState } from '../enums/lid-state.enum.js'
 import {
   PlatformGateway,
   type PlatformCondition,
+  type RegisteredRobot,
   type RobotLive,
 } from '../platform/platform.gateway.js'
 import type { CreateRobotInput } from './dto/create-robot.input.js'
@@ -22,6 +24,8 @@ import { nextSerial, parseRobotCode } from './robot-serial.js'
 
 @Injectable()
 export class RobotsService {
+  private readonly replacing = new Set<string>()
+
   constructor(
     @InjectRepository(Robot) private readonly repository: MongoRepository<Robot>,
     @InjectRepository(RobotModel)
@@ -86,7 +90,7 @@ export class RobotsService {
 
   /** The robots in the warehouse: built, but not at a company yet */
   async stock(): Promise<Robot[]> {
-    return this.repository.find({ where: { companyId: null, retiredAt: null } })
+    return this.repository.find({ where: { companyId: null, platformId: null, retiredAt: null } })
   }
 
   async robotsOfCompany(companyId: string, withDeleted = false): Promise<RobotList> {
@@ -99,10 +103,7 @@ export class RobotsService {
         a.name.localeCompare(b.name),
     )
     const { live, source } = await this.liveState(rows)
-    const open = await this.defects.find({
-      where: { companyId, resolvedAt: null, replacementRobotId: null },
-    })
-    const openDefects = new Map(open.map((defect) => [defect.robotId, String(defect._id)]))
+    const openDefects = await this.openDefectsByRobot(companyId)
     const models = new Map((await this.models.find()).map((model) => [model.key, model]))
     return {
       items: rows.map((row) =>
@@ -110,11 +111,58 @@ export class RobotsService {
           row,
           live.get(row.platformId ?? '') ?? null,
           models.get(row.modelId) ?? null,
-          openDefects.get(row.platformId ?? '') ?? null,
+          (openDefects.get(row.platformId ?? '') ?? []).map((defect) => String(defect._id)),
         ),
       ),
       source,
     }
+  }
+
+  /**
+   * The robot that took the place of the robot with this key prefix, also after several replacements in a row. Null
+   * while that robot is still in service, or when it left service in another way than being replaced.
+   */
+  async successorOfKey(keyPrefix: string): Promise<Robot | null> {
+    let current = await this.repository.findOne({ where: { apiKeyPrefix: keyPrefix } })
+    for (let hops = 0; current?.retiredAt && hops < 10; hops++) {
+      const defect = await this.defects.findOne({
+        where: { robotId: current.id, replacementRobotId: { $ne: null } } as never,
+      })
+      if (!defect?.replacementRobotId) return null
+      current = await this.repository.findOne({ where: { platformId: defect.replacementRobotId } })
+    }
+    return current && !current.retiredAt && current.apiKeyPrefix !== keyPrefix ? current : null
+  }
+
+  /** The open defects of a company per robot (the platform id of the robot), the oldest first */
+  async openDefectsByRobot(companyId: string): Promise<Map<string, Defect[]>> {
+    const open = await this.defects.find({
+      where: { companyId, resolvedAt: null, replacementRobotId: null },
+    })
+    open.sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0))
+    const byRobot = new Map<string, Defect[]>()
+    for (const defect of open) byRobot.set(defect.robotId, [...(byRobot.get(defect.robotId) ?? []), defect])
+    return byRobot
+  }
+
+  /** The oldest open defect of each robot of a company, keyed by the platform id of the robot */
+  async openDefectsOf(companyId: string): Promise<Map<string, Defect>> {
+    const byRobot = await this.openDefectsByRobot(companyId)
+    return new Map([...byRobot].map(([robotId, list]) => [robotId, list[0]!]))
+  }
+
+  /** The ids of the open defects of these robots (platform ids), the oldest first: one question for a whole list */
+  async openDefectIdsOf(platformIds: string[]): Promise<Map<string, string[]>> {
+    const result = new Map<string, string[]>()
+    if (platformIds.length === 0) return result
+    const open = await this.defects.find({
+      where: { robotId: { $in: platformIds }, resolvedAt: null, replacementRobotId: null } as never,
+    })
+    open.sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0))
+    for (const defect of open) {
+      result.set(defect.robotId, [...(result.get(defect.robotId) ?? []), String(defect._id)])
+    }
+    return result
   }
 
   /** What the platform says right now; when it does not answer, what we knew last */
@@ -125,12 +173,14 @@ export class RobotsService {
     const ids = rows.flatMap((row) => (row.platformId ? [row.platformId] : []))
     if (ids.length === 0) return { live, source: PlatformSource.PLATFORM }
     try {
-      const seenAt = new Date()
       for (const item of await this.platform.robotsLive(ids)) {
         live.set(item.id, item)
+        const lastSeenAt = item.lastSeenAt === undefined
+          ? {}
+          : { lastSeenAt: item.lastSeenAt ? new Date(item.lastSeenAt) : null }
         await this.repository.updateOne(
           { platformId: item.id },
-          { $set: { online: item.online, battery: item.battery, lastSeenAt: seenAt } },
+          { $set: { online: item.online, battery: item.battery, ...lastSeenAt } },
         )
       }
       return { live, source: PlatformSource.PLATFORM }
@@ -144,23 +194,27 @@ export class RobotsService {
     row: Robot,
     live: RobotLive | null,
     model: RobotModel | null,
-    openDefectId: string | null,
+    openDefectIds: string[],
   ): Robot {
     const online = live ? live.online : row.online
     const battery = live ? live.battery : row.battery
     let status: RobotStatus
     if (row.deletedAt) status = RobotStatus.OUT_OF_SERVICE
     else if (row.companyId === null) status = RobotStatus.STOCK
-    else if (openDefectId !== null) status = RobotStatus.DEFECT
+    else if (openDefectIds.length > 0) status = RobotStatus.DEFECT
     else if (online === null || online === undefined) status = RobotStatus.UNKNOWN
     else status = online ? RobotStatus.ONLINE : RobotStatus.OFFLINE
     return Object.assign(row, {
+      location: anonymousLocation(row.location),
       online: online ?? null,
       battery: battery ?? null,
-      lastSeenAt: row.lastSeenAt ?? null,
+      lastSeenAt: live?.lastSeenAt === undefined
+        ? row.lastSeenAt ?? null
+        : live.lastSeenAt ? new Date(live.lastSeenAt) : null,
       model,
       status,
-      openDefectId,
+      openDefectId: openDefectIds[0] ?? null,
+      openDefectIds,
     })
   }
 
@@ -192,25 +246,26 @@ export class RobotsService {
       tilted: platform.tilted,
       tiltDegrees: platform.tiltDegrees,
       hasCargo: platform.hasCargo,
-      cargoSummary: platform.cargoSummary,
+      // Need to know: that there is cargo and which order, not what or for whom
+      cargoSummary: anonymousCargo(platform.cargoSummary, platform.hasCargo),
       cargoSince: platform.cargoSince,
       compartmentTemp: platform.compartmentTemp,
       lid: (platform.lid as LidState) ?? LidState.LOCKED,
-      battery: robot.battery ?? null,
-      online: robot.online ?? null,
-      lastSeenAt: robot.lastSeenAt ? robot.lastSeenAt.toISOString() : null,
+      battery: platform.battery === undefined ? robot.battery ?? null : platform.battery,
+      online: platform.online ?? robot.online ?? null,
+      lastSeenAt: platform.lastSeenAt === undefined ? robot.lastSeenAt?.toISOString() ?? null : platform.lastSeenAt,
       errorCode: platform.errorCode,
       errorText: platform.errorText,
       location: platform.location
         ? {
             country: platform.location.country,
-            address: platform.location.address,
+            address: anonymousAddress(platform.location.address),
             geometry: {
               type: 'Point',
               coordinates: [platform.location.longitude, platform.location.latitude],
             },
           }
-        : (robot.location ?? null),
+        : anonymousLocation(robot.location),
       capturedAt: new Date().toISOString(),
     }
   }
@@ -262,10 +317,51 @@ export class RobotsService {
       registered.id,
       `${input.name}, ${model.name}, key ${registered.apiKeyPrefix}…`,
     )
-    return { robot: this.view(saved, null, model, null), apiKey: registered.apiKey }
+    return { robot: this.view(saved, null, model, []), apiKey: registered.apiKey }
+  }
+
+  /**
+   * A new key for a robot of a company, for the simulator on this computer: the old key stops working. A robot
+   * that the platform does not know (the platform lost its state, or was never told) is made there again first,
+   * so that it can work: it gets a new platform id, and its defects follow it.
+   */
+  async reissueKey(robotId: string): Promise<{ robot: Robot; apiKey: string }> {
+    const robot = await this.findById(robotId)
+    if (!robot?.platformId || !robot.companyId) {
+      throw new DomainException(404, 'robot_not_found', 'This robot does not exist')
+    }
+    let issued: RegisteredRobot
+    try {
+      issued = await this.platform.reissueRobotKey(robot.platformId)
+    } catch (error) {
+      if (!(error instanceof DomainException && error.code === 'robot_not_found')) throw error
+      const model = await this.requireModel(robot.modelId)
+      issued = await this.platform.registerRobot({
+        companyId: robot.companyId,
+        modelKind: model.kind,
+        name: robot.name,
+      })
+      await this.defects.updateMany({ robotId: robot.platformId }, { $set: { robotId: issued.id } })
+      await this.audit.record(
+        'simulator',
+        'robot.recreated-at-platform',
+        issued.id,
+        `${robot.name}: the platform did not know ${robot.platformId}`,
+      )
+      robot.platformId = issued.id
+    }
+    robot.apiKeyPrefix = issued.apiKeyPrefix
+    await this.repository.save(robot)
+    return { robot, apiKey: issued.apiKey }
   }
 
   /** The next serial number (one more than the highest in use, also by archived robots) */
+  /** Every robot that works at a company (not the warehouse, not retired) */
+  async atCompanies(): Promise<Robot[]> {
+    const rows = await this.repository.find({ where: { retiredAt: null } })
+    return rows.filter((robot) => robot.platformId && robot.companyId)
+  }
+
   async newSerial(): Promise<string> {
     const all = await this.repository.find({ withDeleted: true })
     return nextSerial(all.map((robot) => robot.serial))
@@ -305,44 +401,6 @@ export class RobotsService {
   }
 
   /**
-   * Gives a defective robot a successor at the same company. Its key stops working first (a robot with a defect
-   * may be lost or stolen), then a new robot with a new key takes its place.
-   */
-  async replace(actor: string, old: Robot, name: string): Promise<CreatedRobot> {
-    const model = await this.requireModel(old.modelId)
-    await this.platform.retireRobot(old.platformId!)
-    const registered = await this.platform.registerRobot({
-      companyId: old.companyId!,
-      modelKind: model.kind,
-      name,
-    })
-    const saved = await this.repository.save(
-      this.repository.create({
-        platformId: registered.id,
-        companyId: old.companyId,
-        modelId: old.modelId,
-        name,
-        serial: await this.newSerial(),
-        apiKeyPrefix: registered.apiKeyPrefix,
-        createdBy: actor,
-        retiredAt: null,
-        online: null,
-        battery: null,
-        lastSeenAt: null,
-        location: old.location,
-      }),
-    )
-    await this.retire(old)
-    await this.audit.record(
-      actor,
-      'robot.replaced',
-      old.platformId,
-      `${old.name} → ${name}, key ${registered.apiKeyPrefix}…`,
-    )
-    return { robot: this.view(saved, null, model, null), apiKey: registered.apiKey }
-  }
-
-  /**
    * The replacement with the QR codes: the technician scanned a robot of the warehouse (`serial`). That robot
    * takes the place of the defective one: same company, same name, a new key. It must be in the warehouse and
    * of the same kind (a food robot is not replaced by a parcel robot).
@@ -353,12 +411,43 @@ export class RobotsService {
     code: string,
     name?: string,
   ): Promise<CreatedRobot> {
-    const stock = await this.findBySerial(parseRobotCode(code))
+    const serial = parseRobotCode(code)
+    if (this.replacing.has(serial) || this.replacing.has(old.serial)) {
+      throw new DomainException(409, 'robot_not_in_stock', 'A replacement is already in progress for this robot')
+    }
+    this.replacing.add(serial)
+    this.replacing.add(old.serial)
+    try {
+      return await this.swapStockRobot(actor, old, serial, name ?? old.name)
+    } finally {
+      this.replacing.delete(serial)
+      this.replacing.delete(old.serial)
+    }
+  }
+
+  private async swapStockRobot(
+    actor: string,
+    old: Robot,
+    serial: string,
+    newName: string,
+  ): Promise<CreatedRobot> {
+    const current = await this.findById(old.id)
+    if (!current) {
+      throw new DomainException(404, 'robot_not_found', 'The old robot has already been replaced')
+    }
+    const stock = await this.findBySerial(serial)
     if (!stock) {
       throw new DomainException(404, 'robot_not_found', 'We do not know this robot')
     }
-    if (stock.companyId !== null || stock.platformId !== null) {
-      throw new DomainException(409, 'robot_not_in_stock', 'This robot is not in the warehouse')
+    if (stock.companyId !== null || stock.platformId !== null || stock.retiredAt) {
+      // Say what is the matter: a robot you just made for a company is not in the warehouse, it is already a company's
+      throw new DomainException(
+        409,
+        'robot_not_in_stock',
+        stock.companyId !== null
+          ? 'This robot already belongs to a company, so it is not in the warehouse. Select another robot from stock.'
+          : 'This robot is already registered at the platform, so it is not in the warehouse. Select another robot from stock.',
+      )
     }
     const model = await this.requireModel(stock.modelId)
     const oldModel = await this.requireModel(old.modelId)
@@ -366,10 +455,9 @@ export class RobotsService {
       throw new DomainException(
         409,
         'model_mismatch',
-        'The new robot is not the same kind of robot',
+        `The new robot is a ${model.kind} robot and the old one is a ${oldModel.kind} robot: a replacement has to be the same kind`,
       )
     }
-    const newName = name ?? old.name
     await this.platform.retireRobot(old.platformId!)
     const registered = await this.platform.registerRobot({
       companyId: old.companyId!,
@@ -389,7 +477,7 @@ export class RobotsService {
       old.platformId,
       `${old.name} → ${stock.serial}, key ${registered.apiKeyPrefix}…`,
     )
-    return { robot: this.view(saved, null, model, null), apiKey: registered.apiKey }
+    return { robot: this.view(saved, null, model, []), apiKey: registered.apiKey }
   }
 
   private async requireModel(key: string): Promise<RobotModel> {
@@ -465,10 +553,11 @@ export class RobotsService {
   async viewOf(robot: Robot): Promise<Robot> {
     const model = await this.model(robot.modelId)
     const open = robot.platformId
-      ? await this.defects.findOne({
-          where: { robotId: robot.platformId, resolvedAt: null, replacementRobotId: null },
-        })
-      : null
-    return this.view(robot, null, model, open ? String(open._id) : null)
+      ? ((await this.openDefectIdsOf([robot.platformId])).get(robot.platformId) ?? [])
+      : []
+    // Ask the platform for this robot too: without it the page of one robot kept showing the online state that
+    // was stored the last time a list of robots was loaded, so a robot that came back online stayed offline
+    const { live } = await this.liveState([robot])
+    return this.view(robot, live.get(robot.platformId ?? '') ?? null, model, open)
   }
 }

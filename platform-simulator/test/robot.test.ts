@@ -27,7 +27,7 @@ async function platform(method: string, path: string, body?: unknown) {
   return { status: response.status, json: (await response.json()) as any }
 }
 
-/** What the robot app (Lukas/simulator) sends: GraphQL with the API key of the robot */
+/** What the robot app (simulator) sends: GraphQL with the API key of the robot */
 async function robotCall(apiKey: string | null, query: string, variables: unknown = {}) {
   const response = await fetch(`${base}/graphql`, {
     method: 'POST',
@@ -78,12 +78,13 @@ describe('the robot side (/graphql)', () => {
     const report = await robotCall(robot.apiKey, REPORT, { input: { lat: 50.8, lng: 3.2, battery: 64.4, compartments: [] } })
     assert.deepEqual(report.json.data, { reportTelemetry: true })
     const live = await platform('GET', `/robots/live?ids=${robot.id}`)
-    assert.deepEqual(live.json[0], { id: robot.id, online: true, battery: 64 })
+    assert.deepEqual(live.json[0], { id: robot.id, online: true, battery: 64, lastSeenAt: clock.toISOString() })
   })
 
   test('a robot that stops reporting goes offline after 20 seconds', async () => {
     const robot = await newRobot('PARCEL')
     await robotCall(robot.apiKey, REPORT, { input: { battery: 50 } })
+    const lastSeenAt = clock.toISOString()
     clock = new Date(clock.getTime() + 10_000)
     assert.equal((await platform('GET', `/robots/live?ids=${robot.id}`)).json[0].online, true)
     clock = new Date(clock.getTime() + 15_000)
@@ -91,6 +92,7 @@ describe('the robot side (/graphql)', () => {
       id: robot.id,
       online: false,
       battery: 50,
+      lastSeenAt,
     })
   })
 
@@ -103,6 +105,7 @@ describe('the robot side (/graphql)', () => {
       id: robot.id,
       online: true,
       battery: 90,
+      lastSeenAt: clock.toISOString(),
     })
   })
 
@@ -173,5 +176,25 @@ describe('the robot side (/graphql)', () => {
 
   test('refuses a GET on /graphql', async () => {
     assert.equal((await fetch(`${base}/graphql`)).status, 405)
+  })
+})
+
+describe('a new key for a robot nobody has the key of', () => {
+  test('the old key stops working and the new one is the robot', async () => {
+    const robot = await newRobot('FOOD')
+    const again = await platform('POST', `/robots/${robot.id}/rekey`, {})
+    assert.equal(again.status, 200)
+    assert.notEqual(again.json.apiKey, robot.apiKey)
+    const old = await robotCall(robot.apiKey, 'query MyRobot { myRobot { name } }')
+    assert.equal(old.json.errors[0].message, 'Invalid API key')
+    const fresh = await robotCall(again.json.apiKey, 'query MyRobot { myRobot { name } }')
+    assert.equal(fresh.json.data.myRobot.name, 'Robot Gelato 1')
+  })
+
+  test('a retired or unknown robot gets none', async () => {
+    const robot = await newRobot('FOOD')
+    await platform('POST', `/robots/${robot.id}/retire`, {})
+    assert.equal((await platform('POST', `/robots/${robot.id}/rekey`, {})).status, 409)
+    assert.equal((await platform('POST', '/robots/nope/rekey', {})).status, 404)
   })
 })

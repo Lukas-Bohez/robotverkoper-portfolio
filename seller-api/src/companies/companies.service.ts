@@ -31,6 +31,7 @@ export class CompaniesService {
     name: string
     subdomain: string
     createdAt: string
+    brandColor: string | null
   }) {
     await this.repository.updateOne(
       { platformId: company.id },
@@ -40,6 +41,7 @@ export class CompaniesService {
           name: company.name,
           subdomain: company.subdomain,
           createdAt: new Date(company.createdAt),
+          brandColor: company.brandColor ?? null,
           syncedAt: new Date(),
         },
       },
@@ -120,6 +122,22 @@ export class CompaniesService {
       `${created.name} (${created.subdomain})`,
     )
     return this.findOne(created.id)
+  }
+
+  /**
+   * The brand colour of a company (`#rrggbb`), or null to clear it. It is the colour of that company's own app, so the
+   * platform keeps it; this side only keeps its copy. The seller panel needs `companies:brand` for it.
+   */
+  async setBrandColor(actor: string, id: string, color: string | null): Promise<Company> {
+    const value = color === null || color.trim() === '' ? null : color.trim().toLowerCase()
+    if (value !== null && !/^#[0-9a-f]{6}$/.test(value)) {
+      throw new DomainException(400, 'invalid_colour', 'A colour is #rrggbb, for example #4f46e5')
+    }
+    const company = await this.findOne(id)
+    const updated = await this.platform.updateCompanyBrand(id, value)
+    await this.upsert(updated)
+    await this.audit.record(actor, 'company.brand', id, `${company.name}: ${value ?? '–'}`)
+    return this.findOne(id)
   }
 
   /** Soft delete: the company leaves the lists, but it is kept (and its robots stay as they are) */

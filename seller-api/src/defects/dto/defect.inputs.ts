@@ -1,7 +1,8 @@
 import { Field, InputType } from '@nestjs/graphql'
-import { Transform } from 'class-transformer'
-import { IsEnum, IsIn, IsOptional, Length } from 'class-validator'
-import { DefectResolution, DefectSeverity } from '../enums/defect.enums.js'
+import { Transform, Type } from 'class-transformer'
+import { ArrayMaxSize, IsBoolean, IsEnum, IsIn, IsOptional, Length, ValidateNested } from 'class-validator'
+import { MAX_CHECK_ITEMS, RobotCheckItemInput } from '../entities/robot-check-item.js'
+import { DefectResolution, DefectSeverity, RobotNextStep } from '../enums/defect.enums.js'
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value)
 
@@ -23,7 +24,7 @@ export class ReplaceRobotInput {
   @Field(() => String, {
     nullable: true,
     description:
-      'The QR code of the new robot (rbt:RBT-000417 or the number). Without it a new robot is made.',
+      'The QR code of an available stock robot (rbt:RBT-000417 or the number).',
   })
   @Transform(trim)
   @IsOptional()
@@ -33,12 +34,50 @@ export class ReplaceRobotInput {
   @Field(() => String, {
     nullable: true,
     description:
-      'Default: the name of the old robot (a new robot made without a code gets "(vervanger)")',
+      'Default: the name of the old robot',
   })
   @Transform(trim)
   @IsOptional()
   @Length(2, 120)
   name?: string
+
+  @Field(() => String, {
+    nullable: true,
+    description: 'What the technician saw or did, for later (kept with the defect)',
+  })
+  @Transform(trim)
+  @IsOptional()
+  @Length(0, 300)
+  note?: string
+
+  @Field(() => [RobotCheckItemInput], {
+    nullable: true,
+    description:
+      'What was still fine and what was not in the old robot ("ijs gesmolten", "3 van de 4 pakketjes onbeschadigd"). Kept with the defect.',
+  })
+  @IsOptional()
+  @ArrayMaxSize(MAX_CHECK_ITEMS)
+  @ValidateNested({ each: true })
+  @Type(() => RobotCheckItemInput)
+  items?: RobotCheckItemInput[]
+
+  @Field(() => Boolean, {
+    nullable: true,
+    description:
+      'The technician took the food out of the old robot (the same as ticking it off in the check).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  cargoRemoved?: boolean
+
+  @Field(() => RobotNextStep, {
+    nullable: true,
+    description:
+      'Needed when there is still food aboard the old robot: it goes back to the shop or on to the customer.',
+  })
+  @IsOptional()
+  @IsEnum(RobotNextStep)
+  next?: RobotNextStep
 }
 
 @InputType()
@@ -54,4 +93,22 @@ export class CloseDefectInput {
   @IsOptional()
   @Length(0, 300)
   note?: string
+
+  @Field(() => Boolean, {
+    nullable: true,
+    description:
+      'The technician took the food out of the robot (the same as ticking it off in the check). The robot then goes back to the shop empty.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  cargoRemoved?: boolean
+
+  @Field(() => RobotNextStep, {
+    nullable: true,
+    description:
+      'What the robot does after the repair when the food stays in it: back to the shop (default) or on to the customer. Needed when there is still food aboard.',
+  })
+  @IsOptional()
+  @IsEnum(RobotNextStep)
+  next?: RobotNextStep
 }

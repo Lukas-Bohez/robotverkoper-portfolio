@@ -1,6 +1,8 @@
 {
   "@@locale": "nl",
   "appTitle": "Delivery robot",
+  "fleetCompany": "Bedrijf",
+  "fleetRobot": "Robot",
   "language": "Taal",
   "connectTitle": "Deze gsm wordt een bezorgrobot",
   "connectIntro": "Leg de gsm plat neer, met het scherm naar boven: dat is de robot. Kantelen, schudden en optillen worden incidenten op het platform.",
@@ -16,15 +18,19 @@
   "robotNameRequired": "Geef de robot een naam.",
   "apiUrlInvalid": "Vul een volledig adres in, bv. http://localhost:3000/graphql.",
   "apiKeyRequired": "Vul de API-key van de robot in.",
+  "startFleet": "Start de hele vloot",
+  "connecting": "Verbinden…",
+  "fleetEmpty": "Er zijn geen robots in de vloot.",
+  "fleetPartial": "Een deel van de robots kon niet worden verbonden.",
   "start": "Start de robot",
   "stopRobot": "Robot stoppen",
-  "statusLabel": "{status, select, available{Beschikbaar} toPickup{Onderweg naar de zaak} loading{Wacht tot de zaak laadt} onRoute{Onderweg naar de klant} atDropoff{Bij de klant} returning{Terug naar het station} charging{Aan het opladen} stuck{Vastgelopen} defect{Defect} alarm{Alarm} offline{Offline} manualOverride{Overgenomen door de technieker} other{{status}}}",
+  "statusLabel": "{status, select, available{Beschikbaar} toPickup{Onderweg naar de zaak} loading{Wacht tot de zaak laadt} onRoute{Onderweg naar de klant} atDropoff{Bij de klant} returning{Terug naar de zaak} charging{Aan het opladen} stuck{Vastgelopen} defect{Defect} alarm{Alarm} offline{Offline} manualOverride{Overgenomen door de technieker} other{{status}}}",
   "@statusLabel": {
     "placeholders": { "status": { "type": "String" } }
   },
   "whatNow": "Wat nu?",
   "unlockByCustomer": "De klant opent het vak",
-  "statusHint": "{status, select, available{Wacht op een bestelling. In de demo start je hieronder een rit.} toPickup{De robot rijdt naar de zaak. Met 'Aangekomen' sla je het rijden over.} loading{De zaak legt de bestelling in het vak. Druk daarna op de knop.} onRoute{De robot rijdt naar de klant.} atDropoff{De klant opent het vak in de app. Daarna gaat het deksel dicht.} returning{De robot rijdt terug naar het station.} stuck{Er is een probleem. Een technieker lost het op: druk op Hersteld.} defect{Er is een probleem. Een technieker lost het op: druk op Hersteld.} alarm{Er is een probleem. Een technieker lost het op: druk op Hersteld.} manualOverride{Er is een probleem. Een technieker lost het op: druk op Hersteld.} other{}}",
+  "statusHint": "{status, select, available{Wacht op een bestelling. In de demo start je hieronder een rit.} toPickup{De robot rijdt naar de zaak. Met 'Aangekomen' sla je het rijden over.} loading{De zaak legt de bestelling in het vak. Druk daarna op de knop.} onRoute{De robot rijdt naar de klant.} atDropoff{De klant opent het vak in de app. Daarna gaat het deksel dicht.} returning{De robot rijdt terug naar de zaak.} charging{De robot laadt op in de zaak.} stuck{Er is een probleem. Een technieker lost het op: druk op Hersteld.} defect{Er is een probleem. Een technieker lost het op: druk op Hersteld.} alarm{Er is een probleem. Een technieker lost het op: druk op Hersteld.} manualOverride{Er is een probleem. Een technieker lost het op: druk op Hersteld.} other{}}",
   "@statusHint": {
     "placeholders": { "status": { "type": "String" } }
   },
@@ -66,10 +72,6 @@
   "weatherFrost": "Vorst",
   "kindFood": "Voedingsrobot",
   "kindParcel": "Pakketrobot",
-  "gps": "GPS",
-  "gpsOff": "Echt",
-  "gpsNoise": "Ruis",
-  "gpsRandom": "Willekeurig",
   "pinLabel": "Pincode van de klant",
   "pinOpen": "Open het vak",
   "pinWrong": "Foute pincode, of te veel pogingen.",
@@ -87,7 +89,6 @@
   "@compartmentSize": {
     "placeholders": { "width": { "type": "int" }, "height": { "type": "int" }, "depth": { "type": "int" } }
   },
-  "timeFactor": "Tijd",
   "sensors": "Sensoren van de gsm gebruiken",
   "sensorsHint": "Kantelen en schudden worden echte incidenten.",
   "sensorsUnavailable": "Dit toestel heeft geen bewegingssensoren.",
@@ -101,7 +102,7 @@
   "sendBeep": "Piep",
   "newTrip": "Nieuwe rit",
   "logTitle": "Logboek",
-  "logEntry": "{kind, select, tripReceived{Nieuwe rit ontvangen} arrivedPickup{Aangekomen bij de zaak} arrivedDropoff{Aangekomen bij de klant} loaded{Geladen in vak {detail}} delivered{Geleverd} command{Commando: {detail}} event{Gemeld: {detail}} recovered{Hersteld, de robot gaat verder} returnedHome{Terug in het station} apiError{Geen verbinding met het platform} apiRestored{Verbinding hersteld} pinAccepted{Pincode aanvaard} pinRejected{Foute pincode} other{{kind}}}",
+  "logEntry": "{kind, select, tripReceived{Nieuwe rit ontvangen} arrivedPickup{Aangekomen bij de zaak} arrivedDropoff{Aangekomen bij de klant} loaded{Geladen in vak {detail}} delivered{Geleverd} command{Commando: {detail}} event{Gemeld: {detail}} recovered{Hersteld, de robot gaat verder} returnedHome{Terug in de zaak} apiError{Geen verbinding met het platform} apiRestored{Verbinding hersteld} pinAccepted{Pincode aanvaard} pinRejected{Foute pincode} hardwareShort{ESP32-knop: kort ingedrukt} hardwareLong{ESP32-knop: lang ingedrukt, de robot loopt vast} other{{kind}}}",
   "@logEntry": {
     "placeholders": {
       "kind": { "type": "String" },
@@ -125,5 +126,95 @@
   "pairAdded": "{name} is toegevoegd aan de robots.",
   "@pairAdded": {
     "placeholders": { "name": { "type": "String" } }
+  },
+  "pairReplaced": "{old} is vervangen: je bekijkt nu {name}.",
+  "@pairReplaced": {
+    "placeholders": { "old": { "type": "String" }, "name": { "type": "String" } }
+  },
+  "pickTitle": "Kies een robot van een bedrijf",
+  "pickCompany": "Bedrijf",
+  "pickRobot": "Robot",
+  "pickNoRobots": "Dit bedrijf heeft nog geen robots.",
+  "pickNoCompanies": "Er zijn nog geen bedrijven.",
+  "pickRetry": "Opnieuw proberen",
+  "pickOnline": "online",
+  "pickOffline": "offline",
+  "pickDefect": "defect",
+  "defectFromApp": "De zaak meldt: {summary}",
+  "@defectFromApp": {
+    "placeholders": { "summary": { "type": "String" } }
+  },
+  "problemTilted": "De robot is gekanteld",
+  "problemShaken": "De robot wordt geschud",
+  "problemStuck": "De robot zit vast",
+  "problemTaken": "De bestelling is uit de robot gehaald",
+  "pickConnecting": "Verbinden met {name}…",
+  "@pickConnecting": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "hardwareConnected": "ESP32 verbonden",
+  "hardwareVirtual": "Virtuele ESP32",
+  "hardwareSearching": "ESP32 zoeken…",
+  "hardwareHint": "De ESP32 toont deze robot: groen is goed, rood is defect en de buzzer piept. De knop lost een defect op, een lange druk (1,5 s) meldt er een.",
+  "hardwareBluetooth": "ESP32 verbonden (Bluetooth)",
+  "hardwarePair": "ESP32 koppelen",
+  "hardwareSheetTitle": "ESP32-node",
+  "hardwareRoadBridge": "USB, via de brug op deze computer",
+  "hardwareRoadBluetooth": "Bluetooth: {name}",
+  "@hardwareRoadBluetooth": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "hardwareRoadVirtual": "Virtuele node van de brug (geen ESP32 aangesloten)",
+  "hardwareRoadNone": "Nog niet verbonden",
+  "imuTitle": "Bewegingssensor (MPU-6050)",
+  "imuAcceleration": "Versnelling (g)",
+  "imuRotation": "Rotatie (°/s)",
+  "imuTemperature": "Temperatuur",
+  "imuTilt": "Kanteling",
+  "imuTiltValue": "{degrees}° van vlak",
+  "@imuTiltValue": {
+    "placeholders": { "degrees": { "type": "String" } }
+  },
+  "imuNone": "Deze node meldt geen bewegingssensor. Sluit een MPU-6050 aan (zie hardware/README.md).",
+  "imuWaiting": "Wachten op de eerste meting…",
+  "imuControls": "De sensor stuurt de robot",
+  "imuControlsHint": "Kantelen laat de robot vastlopen; schokken, snel draaien en aanraken (de chip wordt warmer) zetten het alarm af.",
+  "imuLast": "Laatste melding: {cause}",
+  "@imuLast": {
+    "placeholders": { "cause": { "type": "String" } }
+  },
+  "imuCauseTilt": "gekanteld (de robot loopt vast)",
+  "imuCauseShake": "schok (alarm)",
+  "imuCauseSpin": "snel gedraaid (alarm)",
+  "imuCauseHeat": "aangeraakt, de chip werd warmer (alarm)",
+  "hardwareMute": "Buzzer dempen",
+  "hardwareUnmute": "Buzzer weer aanzetten",
+  "imuZero": "Nulpunt instellen",
+  "imuZeroHint": "Leg de node plat neer en tik hier: zo weet hij wat vlak is.",
+  "imuZeroDone": "Nulpunt ingesteld",
+  "bluetoothTitle": "Bluetooth",
+  "bluetoothSearch": "Opnieuw zoeken",
+  "bluetoothSearching": "De app zoekt de ESP32-node in de buurt…",
+  "bluetoothNone": "Geen node gevonden. Staat hij aan, en staat de firmware op Bluetooth (BT_MODE 1)? De app zoekt vanzelf opnieuw.",
+  "bluetoothConnected": "Verbonden met {name}",
+  "@bluetoothConnected": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "bluetoothIdle": "De app verbindt vanzelf via Bluetooth zodra de node niet op de kabel zit.",
+  "bluetoothConnecting": "Verbinden met {name}…",
+  "@bluetoothConnecting": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "bluetoothDisconnect": "Bluetooth verbreken en terug naar de brug",
+  "bluetoothOff": "Bluetooth staat uit. Zet het aan, dan verbindt de app vanzelf.",
+  "bluetoothUnauthorized": "De app mag Bluetooth niet gebruiken. Geef toestemming in de instellingen van dit toestel.",
+  "bluetoothUnavailable": "Dit toestel kan hier geen Bluetooth gebruiken.",
+  "bluetoothFailed": "Verbinden mislukt: {error}",
+  "@bluetoothFailed": {
+    "placeholders": { "error": { "type": "String" } }
+  },
+  "bluetoothLost": "De Bluetooth-verbinding viel weg, de brug neemt het over: {error}",
+  "@bluetoothLost": {
+    "placeholders": { "error": { "type": "String" } }
   }
 }

@@ -29,9 +29,12 @@ export const RESTORE_SELLER_ROLE = `mutation ($id: ID!) { restoreSellerRole(id: 
 
 // ---- companies ----
 export const COMPANIES = `query ($withDeleted: Boolean) {
-  companies(withDeleted: $withDeleted) { source items { id name subdomain createdAt robotCount openDefects deletedAt } }
+  companies(withDeleted: $withDeleted) { source items { id name subdomain createdAt brandColor robotCount openDefects deletedAt } }
 }`
-export const COMPANY = `query ($id: ID!) { company(id: $id) { id name subdomain robotCount openDefects } }`
+export const COMPANY = `query ($id: ID!) { company(id: $id) { id name subdomain brandColor robotCount openDefects } }`
+export const SET_COMPANY_BRAND = `mutation ($id: ID!, $color: String) {
+  setCompanyBrandColor(id: $id, color: $color) { id name brandColor }
+}`
 export const CREATE_COMPANY = `mutation ($input: CreateCompanyInput!) {
   createCompany(input: $input) { id name subdomain robotCount openDefects }
 }`
@@ -44,7 +47,7 @@ export const ROBOT_MODELS = `query { robotModels { id name kind description } }`
 export const ROBOTS = `query ($companyId: ID!, $withDeleted: Boolean) {
   robots(companyId: $companyId, withDeleted: $withDeleted) {
     source
-    items { id companyId name serial qrCode apiKeyPrefix online battery status openDefectId lastSeenAt deletedAt model { id name kind } }
+    items { id companyId name serial qrCode apiKeyPrefix online battery status openDefectId openDefectIds lastSeenAt deletedAt model { id name kind } }
   }
 }`
 export const ROBOT = `query ($id: ID!, $withDeleted: Boolean) {
@@ -70,14 +73,15 @@ export const RESTORE_ROBOT = `mutation ($id: ID!) { restoreRobot(id: $id) { id s
 
 // ---- defects ----
 const DEFECT_FIELDS = `
-  id summary severity status reportedBy assignedTo claimedAt onSiteAt checklistDone
+  id summary problemCode severity status reportedBy assignedTo assignedBy assignedAt claimedAt onSiteAt checklistDone
+  robotCheck { text ok }
   resolution resolvedAt resolutionNote replacementRobotId callRequestedAt calledBy helpRequestedAt deletedAt coldAt
   condition { tilted tiltDegrees hasCargo cargoSummary compartmentTemp lid errorCode errorText }
   location { address geometry { type coordinates } }
   robot { id name serial } company { id name }`
 
-export const DEFECTS = `query ($onlyOpen: Boolean, $withDeleted: Boolean, $includeCold: Boolean, $mine: Boolean, $year: Int) {
-  defects(onlyOpen: $onlyOpen, withDeleted: $withDeleted, includeCold: $includeCold, mine: $mine, year: $year) { ${DEFECT_FIELDS} }
+export const DEFECTS = `query ($onlyOpen: Boolean, $withDeleted: Boolean, $includeCold: Boolean, $mine: Boolean, $year: Int, $beforeYear: Int) {
+  defects(onlyOpen: $onlyOpen, withDeleted: $withDeleted, includeCold: $includeCold, mine: $mine, year: $year, beforeYear: $beforeYear) { ${DEFECT_FIELDS} }
 }`
 export const DEFECTS_BY_STATUS = `query ($statuses: [DefectStatusType!]!, $withDeleted: Boolean, $includeCold: Boolean, $year: Int) {
   defectsByStatus(statuses: $statuses, withDeleted: $withDeleted, includeCold: $includeCold, year: $year) { id status }
@@ -91,18 +95,29 @@ export const DEFECT_DISTANCE = `query ($id: ID!, $from: GeoPointInput!) { defect
 export const REPORT_DEFECT = `mutation ($robotId: ID!, $input: ReportDefectInput!) {
   reportDefect(robotId: $robotId, input: $input) { ${DEFECT_FIELDS} }
 }`
+export const ASSIGN_DEFECT = `mutation ($id: ID!, $technician: String!, $expectedAssignedTo: String) {
+  assignDefect(id: $id, technician: $technician, expectedAssignedTo: $expectedAssignedTo) { id status assignedTo assignedBy assignedAt claimedAt }
+}`
+export const TECHNICIANS = `query { technicians { email openDefects capabilities } }`
 export const CLAIM_DEFECT = `mutation ($id: ID!) { claimDefect(id: $id) { id status assignedTo claimedAt } }`
 export const RELEASE_DEFECT = `mutation ($id: ID!) { releaseDefect(id: $id) { id status assignedTo } }`
 export const ARRIVE_AT_DEFECT = `mutation ($id: ID!) { arriveAtDefect(id: $id) { id status onSiteAt } }`
 export const UPDATE_CHECKLIST = `mutation ($id: ID!, $done: [String!]!) { updateDefectChecklist(id: $id, done: $done) { id checklistDone } }`
 export const CLOSE_DEFECT = `mutation ($id: ID!, $input: CloseDefectInput!) { closeDefect(id: $id, input: $input) { id status resolution resolutionNote } }`
+export const REOPEN_DEFECT = `mutation ($id: ID!, $note: String) {
+  reopenDefect(id: $id, note: $note) {
+    id status resolution resolutionNote resolvedAt assignedTo claimedAt checklistDone
+    robot { id name status }
+  }
+}`
 export const REPLACE_ROBOT = `mutation ($defectId: ID!, $input: ReplaceRobotInput) {
   replaceRobot(defectId: $defectId, input: $input) {
     apiKey
-    defect { id status resolution replacementRobotId }
-    robot { id name serial status model { kind } }
+    defect { id status resolution resolutionNote replacementRobotId robotCheck { text ok } }
+    robot { id name serial status model { id kind } }
   }
 }`
+export const REMOVE_CARGO = `mutation ($id: ID!) { removeDefectCargo(id: $id) { id checklistDone } }`
 export const CALL_TECHNICIAN = `mutation ($id: ID!) { callTechnician(id: $id) { id callRequestedAt calledBy } }`
 export const REQUEST_HELP = `mutation ($id: ID!) { requestHelp(id: $id) { id helpRequestedAt } }`
 export const REMOVE_DEFECT = `mutation ($id: ID!) { removeDefect(id: $id) { id status deletedAt } }`
@@ -135,10 +150,15 @@ export const ROLE_PRESETS = `query ($withDeleted: Boolean) {
   }
 }`
 export const CREATE_ROLE_PRESET = `mutation ($input: CreateRolePresetInput!) { createRolePreset(input: $input) { id permissions names { nl en fr de } } }`
+export const UPDATE_ROLE_PRESET = `mutation ($id: ID!, $input: UpdateRolePresetInput!) { updateRolePreset(id: $id, input: $input) { id permissions names { nl en fr de } } }`
 export const SAVE_ROLE_AS_PRESET = `mutation ($companyId: ID!, $roleId: ID!) { saveRoleAsPreset(companyId: $companyId, roleId: $roleId) { id permissions names { nl en } } }`
 export const APPLY_ROLE_PRESET = `mutation ($id: ID!, $input: ApplyRolePresetInput!) { applyRolePreset(id: $id, input: $input) { copied skipped } }`
 export const REMOVE_ROLE_PRESET = `mutation ($id: ID!) { removeRolePreset(id: $id) { id deletedAt } }`
 export const RESTORE_ROLE_PRESET = `mutation ($id: ID!) { restoreRolePreset(id: $id) { id deletedAt } }`
+
+// ---- the look of the app (personal, per login) ----
+export const MY_PREFERENCES = `query { myPreferences { brandColor colorMode } }`
+export const SAVE_MY_PREFERENCES = `mutation ($input: SavePreferencesInput!) { saveMyPreferences(input: $input) { brandColor colorMode } }`
 
 // ---- archive, cold storage, log ----
 export const ARCHIVE = `query ($kind: ArchiveKind, $year: Int) { archive(kind: $kind, year: $year) { id kind label detail archivedAt archivedBy } }`
@@ -152,10 +172,37 @@ export const AUDIT = `query ($year: Int, $includeCold: Boolean, $limit: Int) {
 // ---- the key goes to the simulator ----
 export const CREATE_PAIRING = `mutation ($input: CreatePairingInput) { createPairing(input: $input) { id secret code } }`
 export const COLLECT_PAIRING = `mutation ($id: ID!, $secret: String!) {
-  collectPairing(id: $id, secret: $secret) { status apiKey robotName platformUrl }
+  collectPairing(id: $id, secret: $secret) { status apiKey robotName platformUrl robotStatus defect defectCode lat lng }
 }`
 export const CANCEL_PAIRING = `mutation ($id: ID!, $secret: String!) { cancelPairing(id: $id, secret: $secret) }`
 export const WAITING_PAIRINGS = `query { waitingPairings { id device code loopback } }`
 export const DELIVER = `mutation ($pairingId: ID!, $input: DeliverKeyInput!) {
   deliverToSimulator(pairingId: $pairingId, input: $input)
 }`
+
+// ---- the simulator picks a robot by company ----
+export const SIMULATOR_FLEET = `query { simulatorFleet { id name subdomain robots { id name serial kind online battery status openDefectId defect defectCode address lat lng } } }`
+export const SIMULATOR_REPLACEMENT = `query ($keyPrefix: String!) {
+  simulatorReplacement(keyPrefix: $keyPrefix) { apiKey robotName platformUrl }
+}`
+export const CONNECT_SIMULATOR = `mutation ($robotId: ID!) {
+  connectSimulatorRobot(robotId: $robotId) { apiKey robotName platformUrl }
+}`
+
+const DOSSIER_FIELDS = `
+  id reference version kind status robotName robotSerial modelName companyName occurredAt place
+  locationConfirmed
+  location { address geometry { type coordinates } } description
+  items { description quantity value } outcomeNote policeReference
+  history { by kind note } reportedBy defectId
+  robot { id name } company { id name } defect { id summary status severity } replacement { id name }`
+export const CREATE_DOSSIER = `mutation ($robotId: ID!, $input: CreateDossierInput!) {
+  createDossier(robotId: $robotId, input: $input) { ${DOSSIER_FIELDS} }
+}`
+export const UPDATE_DOSSIER = `mutation ($id: ID!, $input: UpdateDossierInput!) {
+  updateDossier(id: $id, input: $input) { ${DOSSIER_FIELDS} }
+}`
+export const DOSSIERS = `query ($status: DossierStatus, $robotId: ID, $defectId: ID) {
+  dossiers(status: $status, robotId: $robotId, defectId: $defectId) { ${DOSSIER_FIELDS} }
+}`
+export const DOSSIER = `query ($id: ID!) { dossier(id: $id) { ${DOSSIER_FIELDS} } }`

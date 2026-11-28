@@ -1,6 +1,8 @@
 # platform-simulator: het platform van de bedrijven, nagespeeld
 
-Een klein programma dat de rol van het platform van Maciej speelt, zodat het deel van Lukas **geen echte bedrijfsgegevens** nodig heeft. Het kent drie verzonnen bedrijven (Demozaak, Gelato Bar, Pizzeria Test), hun rollen en de robots die de verkoper toekent.
+Op de pagina met demobestellingen blijven de laatst geladen gegevens zichtbaar bij een tijdelijke verbindingsfout. Automatisch verversen bewaart de focus en de horizontale scrollpositie. De knop voor een nieuwe bestelling wacht per bedrijf op het antwoord.
+
+Een klein programma dat de rol van het **platform van de bedrijven** speelt (ook het bestellen en bereiden, gesimuleerd), zodat er **geen echte bedrijfsgegevens** nodig zijn. Het kent drie verzonnen bedrijven (Demozaak, Gelato Bar, Pizzeria Test), hun rollen en de robots die de verkoper toekent.
 
 - Node 24, TypeScript zonder build, geen pakketten (alleen `typescript` en `@types/node` om te controleren).
 - De toestand blijft bewaard in `data/state.json` (niet in git), zodat de website en de simulator na een herstart hetzelfde verhaal vertellen.
@@ -9,7 +11,7 @@ Een klein programma dat de rol van het platform van Maciej speelt, zodat het dee
 ## Starten
 
 ```bash
-cd Lukas/platform-simulator
+cd platform-simulator
 npm install
 npm start            # http://127.0.0.1:4100
 ```
@@ -39,6 +41,6 @@ Zodra de robot zelf meldt, wint wat hij zegt.
 ## Controleren
 
 ```bash
-npm test             # 20 tests (node --test)
+npm test             # node --test: de oproepen, de bestellingen van de demo en twee dagtests
 npm run type-check
 ```

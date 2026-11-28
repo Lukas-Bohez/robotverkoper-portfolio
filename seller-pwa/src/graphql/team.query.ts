@@ -90,10 +90,10 @@ export const RESTORE_ACCOUNT: TypedDocumentNode<
 
 export const AUDIT_LOG: TypedDocumentNode<
   { auditLog: AuditEntry[] },
-  { limit?: number; year?: number | null; includeCold?: boolean }
+  { limit?: number; year?: number | null; beforeYear?: number | null; includeCold?: boolean }
 > = gql`
-  query AuditLog($limit: Int, $year: Int, $includeCold: Boolean) {
-    auditLog(limit: $limit, year: $year, includeCold: $includeCold) {
+  query AuditLog($limit: Int, $year: Int, $beforeYear: Int, $includeCold: Boolean) {
+    auditLog(limit: $limit, year: $year, beforeYear: $beforeYear, includeCold: $includeCold) {
       id
       createdAt
       actor

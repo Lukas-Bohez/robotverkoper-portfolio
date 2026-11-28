@@ -26,9 +26,10 @@ const place = (address: string, longitude: number, latitude: number) => ({
   latitude,
 })
 
-const MARKSE = place('Marksesteenweg 58, Kortrijk', 3.2647, 50.8283)
-const MARKSE_60 = place('Marksesteenweg 60, Kortrijk', 3.265, 50.8293)
-const VELD = place('Veldstraat 12, Kortrijk', 3.2605, 50.8299)
+// Places have no street names: a technician needs to find the robot, nobody needs to know who lives where
+const MARKSE = place('Locatie A, Kortrijk', 3.2647, 50.8283)
+const MARKSE_60 = place('Locatie B, Kortrijk', 3.265, 50.8293)
+const VELD = place('Locatie C, Kortrijk', 3.2605, 50.8299)
 
 /**
  * The robots of the demo: for the made-up companies of the platform simulator. `online` and `battery` are what the

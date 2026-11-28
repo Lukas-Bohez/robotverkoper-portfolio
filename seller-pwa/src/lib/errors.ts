@@ -6,6 +6,16 @@ import { i18n } from '@/i18n'
  * one, else the fallback of the screen. The code is the `domainCode` of the GraphQL error (for example
  * `subdomain_taken`), or the standard code of its status (UNAUTHENTICATED, FORBIDDEN).
  */
+/** The stable code of the API for this error (`robot_not_in_stock`), or null: a screen can offer the way out that fits it */
+export function apiErrorCode(error: unknown): string | null {
+  if (!(error instanceof ApolloError)) return null
+  for (const graphQLError of error.graphQLErrors) {
+    const { domainCode } = graphQLError.extensions as { domainCode?: string }
+    if (domainCode) return domainCode
+  }
+  return null
+}
+
 export function apiErrorMessage(error: unknown, fallback: string): string {
   const keys: string[] = []
   if (error instanceof ApolloError) {

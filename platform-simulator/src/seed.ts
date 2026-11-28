@@ -11,6 +11,7 @@ export const DEMO_COMPANIES: SeedCompany[] = [
     subdomain: 'demo',
     adminEmail: 'beheer@demozaak.example',
     createdAt: '2026-09-23T08:00:00.000Z',
+    brandColor: '#4f46e5',
   },
   {
     id: '6f1c1b2a-0002-4a00-8000-00000000d002',
@@ -18,6 +19,7 @@ export const DEMO_COMPANIES: SeedCompany[] = [
     subdomain: 'gelato',
     adminEmail: 'beheer@gelato.example',
     createdAt: '2026-10-10T09:30:00.000Z',
+    brandColor: '#db2777',
   },
   {
     id: '6f1c1b2a-0003-4a00-8000-00000000d003',
@@ -25,5 +27,6 @@ export const DEMO_COMPANIES: SeedCompany[] = [
     subdomain: 'pizzeria-test',
     adminEmail: 'beheer@pizzeria.example',
     createdAt: '2026-10-14T11:15:00.000Z',
+    brandColor: null,
   },
 ]

@@ -16,6 +16,7 @@ import {
   RESTORE_ROLE_PRESET,
   ROLE_PRESETS,
   SAVE_ROLE_AS_PRESET,
+  UPDATE_ROLE_PRESET,
 } from './utils/operations.js'
 import { addAccount } from './utils/helpers.js'
 
@@ -35,6 +36,12 @@ interface PresetRow {
   nl: string
   fr: string
   missingLanguages: string[]
+}
+
+/** What an edit of a preset answers */
+interface PresetEdit {
+  names: Record<string, string | null>
+  permissions: string[]
 }
 
 const presets = async (withDeleted = false) =>
@@ -122,6 +129,57 @@ describe('role presets: a role made once, given to many companies', () => {
       names: { nl: 'Lader', en: 'Loader' },
     })
     expect(await presets()).toHaveLength(1)
+  })
+
+  it('changes one translation of a preset, clears another, and refuses one without a name', async () => {
+    const id = await makePreset({ nl: 'Kok', en: 'Cook', fr: 'Cuisinier' }, [
+      'orders:read',
+      'orders:prepare',
+    ])
+
+    // Only French changes: the other languages and the rights stay what they were
+    const french = await gql<{ updateRolePreset: PresetEdit }>(ctx.app, UPDATE_ROLE_PRESET, {
+      id,
+      input: { names: { fr: 'Chef de cuisine' } },
+    })
+    expect(french.data?.updateRolePreset.names).toEqual({
+      nl: 'Kok',
+      en: 'Cook',
+      fr: 'Chef de cuisine',
+      de: null,
+    })
+    expect(french.data?.updateRolePreset.permissions).toEqual(['orders:read', 'orders:prepare'])
+
+    // A wrong translation can be taken away again with null
+    const cleared = await gql<{ updateRolePreset: PresetEdit }>(ctx.app, UPDATE_ROLE_PRESET, {
+      id,
+      input: { names: { en: null } },
+    })
+    expect(cleared.data?.updateRolePreset.names).toEqual({
+      nl: 'Kok',
+      en: null,
+      fr: 'Chef de cuisine',
+      de: null,
+    })
+
+    // The rights can change on their own too
+    const rights = await gql<{ updateRolePreset: PresetEdit }>(ctx.app, UPDATE_ROLE_PRESET, {
+      id,
+      input: { permissions: ['orders:read'] },
+    })
+    expect(rights.data?.updateRolePreset.permissions).toEqual(['orders:read'])
+
+    // A preset without any name is not a preset, and only rights that exist can be given
+    expect(
+      domainCodeOf(
+        await gql(ctx.app, UPDATE_ROLE_PRESET, { id, input: { names: { nl: null, fr: null } } }),
+      ),
+    ).toBe('invalid_names')
+    expect(
+      domainCodeOf(
+        await gql(ctx.app, UPDATE_ROLE_PRESET, { id, input: { permissions: ['db:drop'] } }),
+      ),
+    ).toBe('unknown_permission')
   })
 
   it('archiving a preset is a soft delete that can be undone', async () => {

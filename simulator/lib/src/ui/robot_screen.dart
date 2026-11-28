@@ -11,6 +11,7 @@ import '../models/robot.dart';
 import '../sensors/device.dart';
 import '../sensors/motion_detector.dart';
 import '../simulation/robot_simulator.dart';
+import 'defect_text.dart';
 import 'widgets/language_menu.dart';
 import 'widgets/robot_face.dart';
 import 'widgets/route_view.dart';
@@ -52,7 +53,9 @@ class _RobotScreenState extends State<RobotScreen> {
     sim
       ..onAlert = HapticFeedback.heavyImpact
       ..onBeep = () => SystemSound.play(SystemSoundType.alert);
-    if (widget.autoStart) sim.start();
+    // Nobody solves a problem in demo mode (there is no technician), so the robot does not get one by itself there:
+    // the scenario buttons play a problem on purpose. Against a platform it does, so a technician has work.
+    if (widget.autoStart) sim.start(problems: widget.demoApi == null);
   }
 
   @override
@@ -108,31 +111,6 @@ class _RobotScreenState extends State<RobotScreen> {
                 icon: const Icon(LucideIcons.plus),
                 onPressed: widget.onAddRobot,
               ),
-            if (sim.profile != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Chip(
-                  key: const Key('robot-kind'),
-                  avatar: Icon(
-                    sim.profile!.kind == RobotKind.food
-                        ? LucideIcons.utensils
-                        : LucideIcons.package,
-                    size: 18,
-                  ),
-                  label: Text(
-                    sim.profile!.kind == RobotKind.food
-                        ? l10n.kindFood
-                        : l10n.kindParcel,
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Chip(
-                avatar: Icon(_batteryIcon(sim.battery), size: 18),
-                label: Text(l10n.battery(sim.battery.round())),
-              ),
-            ),
           ],
         ),
         body: LayoutBuilder(
@@ -334,19 +312,6 @@ class _RobotScreenState extends State<RobotScreen> {
               ),
               const SizedBox(height: 16),
               _Setting(
-                label: l10n.timeFactor,
-                child: SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 1, label: Text('1×')),
-                    ButtonSegment(value: 5, label: Text('5×')),
-                    ButtonSegment(value: 10, label: Text('10×')),
-                  ],
-                  selected: {sim.timeFactor},
-                  onSelectionChanged: (s) => sim.setTimeFactor(s.first),
-                ),
-              ),
-              const SizedBox(height: 8),
-              _Setting(
                 label: l10n.weather,
                 child: SegmentedButton<Weather>(
                   segments: [
@@ -365,29 +330,6 @@ class _RobotScreenState extends State<RobotScreen> {
                   ],
                   selected: {sim.weather},
                   onSelectionChanged: (s) => sim.setWeather(s.first),
-                ),
-              ),
-              const SizedBox(height: 8),
-              _Setting(
-                label: l10n.gps,
-                child: SegmentedButton<GpsSpoof>(
-                  key: const Key('gps-spoof'),
-                  segments: [
-                    ButtonSegment(
-                      value: GpsSpoof.off,
-                      label: Text(l10n.gpsOff),
-                    ),
-                    ButtonSegment(
-                      value: GpsSpoof.noise,
-                      label: Text(l10n.gpsNoise),
-                    ),
-                    ButtonSegment(
-                      value: GpsSpoof.random,
-                      label: Text(l10n.gpsRandom),
-                    ),
-                  ],
-                  selected: {sim.gpsSpoof},
-                  onSelectionChanged: (s) => sim.setGpsSpoof(s.first),
                 ),
               ),
               // A computer has no motion sensors: the scenario buttons above play them
@@ -428,13 +370,6 @@ class _RobotScreenState extends State<RobotScreen> {
     );
   }
 
-  static IconData _batteryIcon(double battery) {
-    if (battery > 80) return LucideIcons.batteryFull;
-    if (battery > 50) return LucideIcons.batteryMedium;
-    if (battery > 20) return LucideIcons.batteryLow;
-    return LucideIcons.batteryWarning;
-  }
-
   static String _time(DateTime at) =>
       '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}:${at.second.toString().padLeft(2, '0')}';
 }
@@ -453,26 +388,80 @@ class _StatusCard extends StatelessWidget {
             sim.profile?.unlockOnDevice == true
         ? l10n.hintPin
         : l10n.statusHint(sim.status.name);
+    final colors = Theme.of(context).colorScheme;
+    final profile = sim.profile;
     return Card(
+      color: sim.status.isProblem ? colors.errorContainer : null,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Chip(
+                  key: const Key('robot-battery'),
+                  avatar: Icon(_batteryIcon(sim.battery), size: 18),
+                  label: Text(l10n.battery(sim.battery.round())),
+                ),
+                if (profile != null)
+                  Chip(
+                    key: const Key('robot-kind'),
+                    avatar: Icon(
+                      profile.kind == RobotKind.food
+                          ? LucideIcons.utensils
+                          : LucideIcons.package,
+                      size: 18,
+                    ),
+                    label: Text(
+                      profile.kind == RobotKind.food
+                          ? l10n.kindFood
+                          : l10n.kindParcel,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
             RobotFace(status: sim.status),
             const SizedBox(height: 12),
-            Text(
-              l10n.statusLabel(sim.status.name),
-              key: const Key('status'),
-              style: text.titleLarge,
-              textAlign: TextAlign.center,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                l10n.statusLabel(sim.status.name),
+                key: const Key('status'),
+                style: text.titleLarge?.copyWith(
+                  color: sim.status.isProblem ? colors.onErrorContainer : null,
+                ),
+                textAlign: TextAlign.center,
+              ),
             ),
+            // A defect the company reported: the technician sees the same words in the app
+            if (sim.problem != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                l10n.defectFromApp(
+                  defectText(l10n, sim.problem!, sim.problemCode),
+                ),
+                key: const Key('problem-from-app'),
+                textAlign: TextAlign.center,
+                style: text.bodyMedium?.copyWith(
+                  color: sim.status.isProblem
+                      ? colors.onErrorContainer
+                      : colors.error,
+                ),
+              ),
+            ],
             if (hint.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
                 hint,
                 textAlign: TextAlign.center,
                 style: text.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: sim.status.isProblem
+                      ? colors.onErrorContainer
+                      : colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -480,6 +469,13 @@ class _StatusCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  static IconData _batteryIcon(double battery) {
+    if (battery > 80) return LucideIcons.batteryFull;
+    if (battery > 50) return LucideIcons.batteryMedium;
+    if (battery > 20) return LucideIcons.batteryLow;
+    return LucideIcons.batteryWarning;
   }
 }
 
@@ -494,6 +490,7 @@ class _PinPad extends StatefulWidget {
 
 class _PinPadState extends State<_PinPad> {
   final _pin = TextEditingController();
+  bool _submitting = false;
 
   @override
   void dispose() {
@@ -502,8 +499,14 @@ class _PinPadState extends State<_PinPad> {
   }
 
   Future<void> _submit() async {
-    final ok = await widget.sim.submitPin(_pin.text);
-    if (ok) _pin.clear();
+    if (_submitting || _pin.text.isEmpty) return;
+    setState(() => _submitting = true);
+    try {
+      final ok = await widget.sim.submitPin(_pin.text);
+      if (mounted && ok) _pin.clear();
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -517,6 +520,8 @@ class _PinPadState extends State<_PinPad> {
           key: const Key('pin-field'),
           controller: _pin,
           keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          readOnly: _submitting,
           obscureText: true,
           maxLength: 6,
           textAlign: TextAlign.center,
@@ -543,7 +548,7 @@ class _PinPadState extends State<_PinPad> {
           key: const Key('pin-submit'),
           icon: LucideIcons.lockOpen,
           label: l10n.pinOpen,
-          onPressed: _submit,
+          onPressed: _submitting ? null : _submit,
         ),
       ],
     );
@@ -559,7 +564,7 @@ class _BigButton extends StatelessWidget {
   });
   final IconData icon;
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => FilledButton.icon(

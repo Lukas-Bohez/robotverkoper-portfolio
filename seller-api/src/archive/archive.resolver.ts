@@ -22,8 +22,9 @@ export class ArchiveResolver {
   list(
     @Args('kind', { type: () => ArchiveKind, nullable: true }) kind?: ArchiveKind,
     @Args('year', { type: () => Int, nullable: true }) year?: number,
+    @Args('beforeYear', { type: () => Int, nullable: true }) beforeYear?: number,
   ): Promise<ArchivedItem[]> {
-    return this.archive.list(kind, year)
+    return this.archive.list(kind, year, beforeYear)
   }
 
   @RequirePermissions('archive:restore')

@@ -1,4 +1,12 @@
-import { PERMISSIONS, type PermissionInfo, type SellerRole } from '@/api/types'
+import {
+  LANGUAGES,
+  PERMISSIONS,
+  type CompanyRole,
+  type Language,
+  type LocalizedNames,
+  type PermissionInfo,
+  type SellerRole,
+} from '@/api/types'
 
 /**
  * The extra rights a role can be given besides the standard ones: a short list in words, not a text field. (The API
@@ -82,6 +90,31 @@ export function languagesOf(role: Pick<SellerRole, 'names'>): string[] {
 export function missingLanguagesOf(role: Pick<SellerRole, 'names'>): string[] {
   const have = languagesOf(role)
   return (['nl', 'en', 'fr', 'de'] as const).filter(code => !have.includes(code))
+}
+
+/**
+ * The names of a role of a company as a form shows them. Dutch falls back to the name of the role itself (that is what
+ * the platform shows), the other languages are exactly what is saved: an empty field stays empty, so it is visible which
+ * translations are still missing.
+ */
+export function namesOf(role: Pick<CompanyRole, 'name' | 'names'>): Record<Language, string> {
+  return {
+    nl: role.names?.nl?.trim() || role.name,
+    en: role.names?.en ?? '',
+    fr: role.names?.fr ?? '',
+    de: role.names?.de ?? '',
+  }
+}
+
+/**
+ * The names to send when a role is made or changed: a language that is filled in goes along, a language that is left
+ * empty becomes null, which is how the API clears it (the screens of the company then fall back to English). Nothing is
+ * invented here: an empty field does not become a copy of another language.
+ */
+export function namesToSend(names: Record<Language, string>): LocalizedNames {
+  return Object.fromEntries(
+    LANGUAGES.map(code => [code, names[code].trim() || null]),
+  ) as LocalizedNames
 }
 
 /** A key for a new role from its Dutch (or first) name: "Eerste hulp" becomes "eerste-hulp" */

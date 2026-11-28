@@ -1,6 +1,6 @@
 /**
- * What the seller API (Lukas/seller-api) sends. The types come from its GraphQL schema: `npm run generate` in
- * Lukas/seller-types turns the schema into `@robotverkoper/seller-types`. Here only the things the schema cannot
+ * What the seller API (seller-api) sends. The types come from its GraphQL schema: `npm run generate` in
+ * seller-types turns the schema into `@robotverkoper/seller-types`. Here only the things the schema cannot
  * say: the standard permission keys (a list of strings in GraphQL) and a few handy names.
  */
 export type {
@@ -9,6 +9,7 @@ export type {
   ArchivedItem,
   AuditEntry,
   ColdStorageResult,
+  ColorMode,
   Company,
   CompanyList,
   CompanyRole,
@@ -18,6 +19,11 @@ export type {
   DefectSeverity,
   DefectStatusType,
   DefectsChanged,
+  Dossier,
+  DossierEvent,
+  DossierItem,
+  DossierKind,
+  DossierStatus,
   GeoPointInput,
   LidState,
   LocalizedNames,
@@ -28,6 +34,7 @@ export type {
   PairingCollection,
   PermissionInfo,
   PlatformSource,
+  Preference,
   ReplacedRobot,
   Robot,
   RobotCondition,
@@ -37,6 +44,7 @@ export type {
   RoleCopyResult,
   RolePreset,
   SellerRole,
+  Technician,
   TechnicianCall,
   WaitingPairing,
 } from '@robotverkoper/seller-types'
@@ -45,10 +53,12 @@ export type {
 export const PERMISSIONS = [
   'companies:read',
   'companies:create',
+  'companies:brand',
   'companies:archive',
   'company-roles:manage',
   'robots:read',
   'robots:create',
+  'robots:stock',
   'robots:replace',
   'robots:archive',
   'defects:read',

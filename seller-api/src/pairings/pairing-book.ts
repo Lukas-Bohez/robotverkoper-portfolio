@@ -15,6 +15,13 @@ export interface Delivery {
   apiKey: string
   robotName: string
   platformUrl: string
+  /** What the app shows about this robot at the moment the key is handed over */
+  robotStatus?: string | null
+  defect?: string | null
+  /** The problem behind the defect as a code, when the robot reported it itself */
+  defectCode?: string | null
+  lat?: number | null
+  lng?: number | null
 }
 
 interface Entry extends WaitingPairing {
@@ -139,8 +146,19 @@ export class PairingBook {
       throw new DomainException(403, 'forbidden', 'Wrong pairing secret')
     if (!entry.delivery) return { status: 'waiting' }
     this.entries.delete(id)
-    const { apiKey, robotName, platformUrl } = entry.delivery
-    return { status: 'delivered', apiKey, robotName, platformUrl }
+    const { apiKey, robotName, platformUrl, robotStatus, defect, defectCode, lat, lng } =
+      entry.delivery
+    return {
+      status: 'delivered',
+      apiKey,
+      robotName,
+      platformUrl,
+      robotStatus: robotStatus ?? null,
+      defect: defect ?? null,
+      defectCode: defectCode ?? null,
+      lat: lat ?? null,
+      lng: lng ?? null,
+    }
   }
 
   /** The simulator stops waiting */

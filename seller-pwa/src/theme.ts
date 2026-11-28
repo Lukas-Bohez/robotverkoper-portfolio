@@ -1,5 +1,5 @@
 /**
- * The look of the Nuxt UI components, set to the values of the Figma design (Lukas/design/, the "Components" page):
+ * The look of the Nuxt UI components, set to the values of the Figma design (design/, the "Components" page):
  *
  *   Button   md 40 px high, sm 32 px, padding 16, label 14 medium, radius 8; "secondary" = white with a border
  *   Field    label 14 medium, 8 px gap, input 48 px high (padding 16 / 14), radius 8, hint 12 muted
@@ -37,10 +37,23 @@ export const theme = {
     },
     compoundVariants: [
       { color: 'primary', variant: 'solid', class: 'bg-(--figma-primary) text-(--figma-on-primary) hover:bg-(--figma-primary)/90' },
+      // The other looks of the brand colour must not use the raw colour as TEXT: a banana yellow is a fine button but
+      // unreadable text on white. They use the readable text colour of the brand (worked out in lib/brand.ts) and the
+      // soft background, with `!` so nothing of Nuxt UI's own classes wins.
+      { color: 'primary', variant: 'outline', class: 'text-(--figma-primary-text)! ring-(--figma-primary-text)/50! hover:bg-(--figma-primary-soft)!' },
+      { color: 'primary', variant: 'soft', class: 'bg-(--figma-primary-soft)! text-(--figma-primary-text)! hover:bg-(--figma-primary-soft)/80!' },
+      { color: 'primary', variant: 'subtle', class: 'bg-(--figma-primary-soft)! text-(--figma-primary-text)! ring-(--figma-primary-text)/40! hover:bg-(--figma-primary-soft)/80!' },
+      { color: 'primary', variant: 'ghost', class: 'text-(--figma-primary-text)! hover:bg-(--figma-primary-soft)!' },
+      { color: 'primary', variant: 'link', class: 'text-(--figma-primary-text)! hover:text-(--figma-primary-text)/75!' },
       { color: 'error', variant: 'solid', class: 'bg-(--figma-danger) text-white hover:bg-(--figma-danger)/90' },
       // "Secondary" of the design: a white button with a thin border
       { color: 'neutral', variant: 'outline', class: 'ring-default bg-default text-highlighted hover:bg-elevated' },
     ],
+  },
+
+  // The Figma checkbox is a rounded square (radius 4). Without this the Nuxt UI radius of 8 px makes a 16 px box a circle.
+  checkbox: {
+    slots: { base: 'rounded-[4px]' },
   },
 
   input: {

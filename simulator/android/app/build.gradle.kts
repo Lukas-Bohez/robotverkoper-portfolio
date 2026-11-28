@@ -8,7 +8,7 @@ plugins {
 }
 
 // The upload key for Play Console lives outside the repo. android/key.properties
-// (gitignored) points to it on the machine that publishes; see Lukas/simulator/README.md.
+// (gitignored) points to it on the machine that publishes; see simulator/README.md.
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) load(FileInputStream(keystorePropertiesFile))

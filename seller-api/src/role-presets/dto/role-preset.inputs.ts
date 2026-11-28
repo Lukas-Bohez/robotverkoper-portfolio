@@ -18,7 +18,11 @@ export class CreateRolePresetInput {
 
 @InputType()
 export class UpdateRolePresetInput {
-  @Field(() => LocalizedNames, { nullable: true })
+  @Field(() => LocalizedNames, {
+    nullable: true,
+    description:
+      'The name in every language. A language you send is replaced, null or an empty value clears it, and a language you leave out keeps its name',
+  })
   @IsOptional()
   @ValidateNested()
   @Type(() => LocalizedNames)

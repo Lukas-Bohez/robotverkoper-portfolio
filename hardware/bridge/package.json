@@ -1,0 +1,21 @@
+{
+  "name": "hardware-bridge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "De brug tussen de robotsimulator (Flutter) en de ESP32-node met LED, buzzer en knop: HTTP aan de ene kant, USB-serieel aan de andere. Zonder pakketten.",
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "flash": "node src/flash-main.ts",
+    "test": "node --test --disable-warning=ExperimentalWarning \"test/*.test.ts\"",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.4",
+    "typescript": "~6.0.0"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  }
+}

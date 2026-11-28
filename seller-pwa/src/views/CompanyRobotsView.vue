@@ -3,14 +3,16 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { Company, Robot } from '@/api/types'
+import ActionMenu from '@/components/ActionMenu.vue'
 import ApiKeyDialog from '@/components/ApiKeyDialog.vue'
-import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CompanyTabs from '@/components/CompanyTabs.vue'
 import PageTitle from '@/components/PageTitle.vue'
 import ReportDefectDialog from '@/components/ReportDefectDialog.vue'
 import SelectField from '@/components/SelectField.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAction, useLoad } from '@/composables/useLoad'
 import { useDefectsRealtime } from '@/composables/useRealtime'
+import type { MenuAction } from '@/lib/actions'
 import { useCompaniesStore } from '@/stores/companies'
 import { useDefectsStore } from '@/stores/defects'
 import { useMeStore } from '@/stores/me'
@@ -32,7 +34,6 @@ const form = reactive({ name: '', modelId: '' })
 const create = useAction()
 const created = ref<{ robotId: string; robotName: string; apiKey: string } | null>(null)
 const reporting = ref<Robot | null>(null)
-const calling = ref<Robot | null>(null)
 const change = useAction()
 
 const canSubmit = computed(() => form.name.trim().length >= 2 && form.modelId !== '' && !create.busy.value)
@@ -62,6 +63,45 @@ watch(showOutOfService, () => void run(true))
 watch(companyId, () => void run())
 useDefectsRealtime(() => run(true))
 
+/** What can be done with one robot: behind the ⋯ of its row, not as a row of buttons */
+function robotActions(robot: Robot): MenuAction[] {
+  const live = !robot.deletedAt
+  // One open defect: straight to it. More: to the page of the robot, which lists them all (they are closed one by one)
+  const openDefects = robot.openDefectIds?.length ?? (robot.openDefectId ? 1 : 0)
+  return [
+    { key: 'details', label: t('robots.details'), icon: 'i-lucide-eye', when: live, to: { name: 'robot', params: { id: robot.id } } },
+    {
+      // The actions of a defect (choose or call a technician, food out, replace, close) live on the page of the defect
+      key: 'defect',
+      label: openDefects > 1 ? t('robot.openDefectsMenu', { n: openDefects }) : t('robot.openDefect'),
+      icon: 'i-lucide-triangle-alert',
+      when: live && openDefects > 0,
+      to: openDefects > 1 ? { name: 'robot', params: { id: robot.id } } : { name: 'defect', params: { id: robot.openDefectId ?? '' } },
+    },
+    {
+      key: 'report',
+      label: t('robots.reportDefect'),
+      icon: 'i-lucide-triangle-alert',
+      when: live && !robot.openDefectId && me.can('defects:report'),
+      onSelect: () => (reporting.value = robot),
+    },
+    {
+      key: 'dossier',
+      label: t('dossier.entry.report'),
+      icon: 'i-lucide-shield-alert',
+      when: live && me.can('defects:report'),
+      to: { name: 'dossier-new', params: { id: robot.id } },
+    },
+    {
+      key: 'restore',
+      label: t('common.restore'),
+      icon: 'i-lucide-undo-2',
+      when: !live && me.can('archive:restore'),
+      onSelect: () => void restore(robot),
+    },
+  ]
+}
+
 async function onSubmit() {
   if (!canSubmit.value) return
   const made = await create.run(() => robots.create(companyId.value, { name: form.name.trim(), modelId: form.modelId }), t('robots.new.error'))
@@ -69,14 +109,6 @@ async function onSubmit() {
   created.value = { robotId: made.robot.id, robotName: made.robot.name, apiKey: made.apiKey }
   form.name = ''
   await run(true)
-}
-
-async function callTechnician() {
-  const robot = calling.value
-  if (!robot?.openDefectId) return
-  const defectId = robot.openDefectId
-  const done = await change.run(() => defects.callTechnician(defectId), t('robots.callError'))
-  if (done) calling.value = null
 }
 
 async function restore(robot: Robot) {
@@ -105,12 +137,13 @@ function onReported() {
   <template v-else-if="company">
     <!-- Design 04: a list of robots on the left and the form "Robot toekennen" on the right (below it on a phone) -->
     <RouterLink :to="{ name: 'companies' }" class="text-small text-(--figma-primary-text)" data-testid="back">← {{ t('robots.back') }}</RouterLink>
+    <CompanyTabs :company-id="company.id" />
     <PageTitle :title="t('robots.title', { name: company.name })" />
 
     <UAlert v-if="robots.source === 'CACHE'" color="warning" variant="subtle" :title="t('common.cache')" data-testid="robots-cache" />
     <UAlert v-if="change.error.value" color="error" variant="subtle" :title="change.error.value" data-testid="robots-change-error" />
 
-    <div class="grid gap-8 lg:grid-cols-[1fr_448px] lg:items-start">
+    <div class="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start">
       <section class="flex flex-col gap-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-caption text-muted" data-testid="robots-summary">{{ summary }}</span>
@@ -132,49 +165,15 @@ function onReported() {
               </thead>
               <tbody>
                 <tr v-for="robot in robots.items" :key="robot.id" data-testid="robot-row">
-                  <td class="font-medium">{{ robot.name }}</td>
+                  <td class="font-medium">
+                    <RouterLink v-if="!robot.deletedAt" :to="{ name: 'robot', params: { id: robot.id } }" data-testid="robot-details">{{ robot.name }}</RouterLink>
+                    <template v-else>{{ robot.name }}</template>
+                  </td>
                   <td>{{ robot.model ? t(`robots.kindsShort.${robot.model.kind}`) : '' }}</td>
                   <td><StatusBadge kind="robot" :value="robot.status" /></td>
                   <td>{{ robot.battery == null ? '–' : `${robot.battery}%` }}</td>
                   <td>
-                    <div class="flex flex-wrap gap-2">
-                      <template v-if="!robot.deletedAt">
-                        <UButton :to="{ name: 'robot', params: { id: robot.id } }" color="neutral" variant="outline" size="sm" data-testid="robot-details">
-                          {{ t('robots.details') }}
-                        </UButton>
-                        <UButton
-                          v-if="robot.openDefectId && me.can('defects:call')"
-                          size="sm"
-                          :aria-label="t('robots.callFor', { name: robot.name })"
-                          data-testid="robot-call"
-                          @click="calling = robot"
-                        >
-                          {{ t('robots.call') }}
-                        </UButton>
-                        <UButton
-                          v-else-if="!robot.openDefectId && me.can('defects:report')"
-                          color="neutral"
-                          variant="outline"
-                          size="sm"
-                          :aria-label="t('robots.reportDefectFor', { name: robot.name })"
-                          data-testid="report-defect"
-                          @click="reporting = robot"
-                        >
-                          {{ t('robots.reportDefect') }}
-                        </UButton>
-                      </template>
-                      <UButton
-                        v-else-if="me.can('archive:restore')"
-                        color="neutral"
-                        variant="outline"
-                        size="sm"
-                        :aria-label="t('robots.restoreOf', { name: robot.name })"
-                        data-testid="robot-restore"
-                        @click="restore(robot)"
-                      >
-                        {{ t('common.restore') }}
-                      </UButton>
-                    </div>
+                    <ActionMenu :actions="robotActions(robot)" :label="t('common.actionsFor', { name: robot.name })" testid="robot-menu" />
                   </td>
                 </tr>
               </tbody>
@@ -184,23 +183,12 @@ function onReported() {
           <ul class="flex flex-col gap-4 md:hidden" data-testid="robots-cards">
             <li v-for="robot in robots.items" :key="robot.id" class="flex flex-col gap-2 rounded-2xl border border-default bg-default p-4" data-testid="robot-card">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-body">{{ robot.name }}</span>
-                <StatusBadge kind="robot" :value="robot.status" />
+                <RouterLink v-if="!robot.deletedAt" :to="{ name: 'robot', params: { id: robot.id } }" class="text-body" data-testid="robot-card-link">{{ robot.name }}</RouterLink>
+                <span v-else class="text-body">{{ robot.name }}</span>
+                <ActionMenu :actions="robotActions(robot)" :label="t('common.actionsFor', { name: robot.name })" testid="robot-card-menu" />
               </div>
+              <StatusBadge kind="robot" :value="robot.status" />
               <span class="text-small text-muted">{{ robot.model ? t(`robots.kindsShort.${robot.model.kind}`) : '' }} · {{ robot.battery == null ? '–' : `${robot.battery}%` }}</span>
-              <div v-if="!robot.deletedAt" class="flex gap-2">
-                <UButton :to="{ name: 'robot', params: { id: robot.id } }" color="neutral" variant="outline" class="flex-1 justify-center">{{ t('robots.details') }}</UButton>
-                <UButton
-                  v-if="!robot.openDefectId && me.can('defects:report')"
-                  color="neutral"
-                  variant="outline"
-                  class="flex-1 justify-center"
-                  data-testid="report-defect-card"
-                  @click="reporting = robot"
-                >
-                  {{ t('robots.reportDefect') }}
-                </UButton>
-              </div>
             </li>
           </ul>
         </template>
@@ -246,15 +234,5 @@ function onReported() {
     :robot-name="reporting.name"
     @close="reporting = null"
     @reported="onReported"
-  />
-  <ConfirmDialog
-    v-if="calling"
-    :title="t('call.confirmTitle')"
-    :message="t('call.confirmMessage')"
-    :confirm-label="t('call.confirm')"
-    :busy="change.busy.value"
-    :error="change.error.value"
-    @confirm="callTechnician"
-    @cancel="calling = null"
   />
 </template>

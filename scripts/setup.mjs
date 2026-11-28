@@ -1,13 +1,15 @@
-// Installs the packages of the three Node parts of Lukas/ when needed:
+// Installs the packages of the six Node parts of the repository when needed:
 // `npm ci` on a fresh clone, again when a package-lock.json changed since the last time.
+// Afterwards it compiles the seller API, so the demo can start it right away (see api-build.mjs).
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ensureApiBuild } from './api-build.mjs'
 
 const lukas = join(dirname(fileURLToPath(import.meta.url)), '..')
-const PARTS = ['platform-simulator', 'seller-api', 'seller-pwa']
+const PARTS = ['platform-simulator', 'seller-api', 'seller-types', 'seller-pwa', 'hardware/bridge', 'e2e']
 
 for (const part of PARTS) {
   const dir = join(lukas, part)
@@ -38,4 +40,6 @@ for (const part of PARTS) {
   }
   writeFileSync(marker, hash)
 }
+
+ensureApiBuild()
 console.log('[setup] klaar')

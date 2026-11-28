@@ -16,7 +16,8 @@ export class AuditResolver {
     @Args('limit', { type: () => Int, defaultValue: 50 }) limit: number,
     @Args('year', { type: () => Int, nullable: true }) year?: number,
     @Args('includeCold', { defaultValue: false }) includeCold?: boolean,
+    @Args('beforeYear', { type: () => Int, nullable: true }) beforeYear?: number,
   ): Promise<AuditEntry[]> {
-    return this.audit.latest(limit, year, includeCold)
+    return this.audit.latest(limit, year, includeCold, beforeYear)
   }
 }

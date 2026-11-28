@@ -7,8 +7,14 @@
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/setup.mjs && node scripts/dev.mjs",
     "start": "node scripts/dev.mjs",
+    "hardware": "npm start --prefix hardware/bridge --",
+    "hardware:ports": "npm start --prefix hardware/bridge -- --ports",
+    "flash": "npm run flash --prefix hardware/bridge --",
+    "e2e": "npm run e2e --prefix e2e",
+    "check": "node scripts/check.mjs",
+    "check:quick": "node scripts/check.mjs --quick",
     "test": "npm test --prefix platform-simulator && npm test --prefix seller-api && npm run test:unit --prefix seller-pwa",
-    "type-check": "npm run type-check --prefix platform-simulator && npm run type-check --prefix seller-api && npm run type-check --prefix seller-pwa"
+    "type-check": "npm run type-check --prefix platform-simulator && npm run type-check --prefix seller-api && npm run type-check --prefix seller-pwa && npm run type-check --prefix e2e"
   },
   "engines": {
     "node": "^22.18.0 || >=24.12.0"

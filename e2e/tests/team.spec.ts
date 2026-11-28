@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test'
+import { login, pick } from './helpers'
+
+test('team accounts stay usable at phone and desktop widths with a very long email', async ({ context, page }) => {
+  const email = 'team-layout-regressie.met-een-lang-account@preproductie.verkoopafdeling.example.com'
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await login(page)
+  await page.goto('/team')
+  await page.getByTestId('account-email').fill(email)
+  await page.getByTestId('account-submit').click()
+  await expect(page.getByTestId('account-saved')).toBeVisible()
+
+  for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const row = page.getByTestId(width < 768 ? 'account-card' : 'account-row').filter({ hasText: email })
+    const address = row.getByTestId('account-address').getByRole('button')
+    await expect(address).toBeVisible()
+    await expect(address).toHaveCSS('white-space', 'nowrap')
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+
+  await page.setViewportSize({ width: 320, height: 800 })
+  const card = page.getByTestId('account-card').filter({ hasText: email })
+  const address = card.getByRole('button', { name: email, exact: true })
+  await address.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('full-email')).toHaveText(email)
+  await page.getByTestId('copy-email').click()
+  await expect(page.getByTestId('copy-email')).toHaveText('Gekopieerd')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email)
+  await page.keyboard.press('Escape')
+  await expect(address).toBeFocused()
+
+  await expect(page.getByTestId('audit-list')).toBeVisible()
+  await pick(page, card.getByTestId('account-menu'), 'Archiveren')
+  await expect(page.getByTestId('confirm-dialog')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.getByTestId('confirm-yes').click()
+  await expect(card).toHaveCount(0)
+  await page.getByTestId('show-archived').click()
+  await expect(card).toContainText('Gearchiveerd')
+  await pick(page, card.getByTestId('account-menu'), 'Herstellen')
+  await expect(card).not.toContainText('Gearchiveerd')
+})
+
+test('the rights matrix shows one role on a phone and keeps edits when switching roles', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await login(page)
+  await page.goto('/team/roles')
+  const roles = page.getByTestId('matrix-role')
+  const chooser = page.getByTestId('matrix-role-select')
+  await expect(roles).toHaveCount(1)
+  const roleCount = await chooser.locator('option').count()
+  const firstRole = await chooser.inputValue()
+  const otherRole = await chooser.selectOption({ index: 1 })
+  const checkbox = page.getByTestId('rights-matrix').getByRole('checkbox').first()
+  const before = await checkbox.isChecked()
+  await checkbox.click()
+  await expect(page.getByTestId('unsaved')).toBeVisible()
+  await chooser.selectOption(firstRole)
+  await chooser.selectOption(otherRole)
+  await expect(checkbox).toBeChecked({ checked: !before })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(roles).toHaveCount(roleCount)
+  await expect(chooser).toBeHidden()
+  await expect(page.getByTestId('unsaved')).toBeVisible()
+})

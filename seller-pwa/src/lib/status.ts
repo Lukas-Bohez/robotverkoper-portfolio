@@ -23,6 +23,7 @@ export function defectStatusColor(status: DefectStatusType): BadgeColor {
   switch (status) {
     case 'OPEN':
       return 'error'
+    case 'ASSIGNED':
     case 'EN_ROUTE':
     case 'ON_SITE':
       return 'primary'
@@ -49,7 +50,7 @@ export function enumKey(value: string): string {
 }
 
 /** The statuses in which a defect still needs work */
-export const OPEN_STATUSES: readonly DefectStatusType[] = ['OPEN', 'EN_ROUTE', 'ON_SITE']
+export const OPEN_STATUSES: readonly DefectStatusType[] = ['OPEN', 'ASSIGNED', 'EN_ROUTE', 'ON_SITE']
 
 export function isOpenStatus(status: DefectStatusType): boolean {
   return OPEN_STATUSES.includes(status)

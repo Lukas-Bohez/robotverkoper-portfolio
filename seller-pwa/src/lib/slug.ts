@@ -13,7 +13,7 @@ export function slugify(name: string): string {
     .replace(/-+$/g, '')
 }
 
-/** The same rule as the API (packages/api/src/tenants/subdomain.ts) */
+/** The same rule as the platform of the companies uses for the subdomain of a company */
 export function isValidSubdomain(value: string): boolean {
   return /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/.test(value) && value.length >= 2
 }

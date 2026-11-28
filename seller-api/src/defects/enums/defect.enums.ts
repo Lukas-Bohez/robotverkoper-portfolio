@@ -12,9 +12,11 @@ registerEnumType(DefectSeverity, { name: 'DefectSeverity' })
  * whether the technician arrived, whether it was resolved or archived). See `DefectsService.getStatus`.
  */
 export enum DefectStatusType {
-  /** Nobody took it yet */
+  /** Nobody is assigned to it yet */
   OPEN = 'open',
-  /** A technician took it and is on the way */
+  /** Someone is assigned to it (the dispatcher chose, or the technician took it) but has not left yet */
+  ASSIGNED = 'assigned',
+  /** The assigned technician left ("ik ga erheen") and is on the way */
   EN_ROUTE = 'en_route',
   /** The technician is at the robot */
   ON_SITE = 'on_site',
@@ -29,7 +31,8 @@ export enum DefectStatusType {
 }
 registerEnumType(DefectStatusType, {
   name: 'DefectStatusType',
-  description: 'OPEN, EN_ROUTE and ON_SITE are not resolved yet; CLOSED, REPLACED and ARCHIVED are',
+  description:
+    'OPEN, ASSIGNED, EN_ROUTE and ON_SITE are not resolved yet; CLOSED, REPLACED and ARCHIVED are',
 })
 
 /** How a defect was resolved */
@@ -40,9 +43,19 @@ export enum DefectResolution {
 }
 registerEnumType(DefectResolution, { name: 'DefectResolution' })
 
+/** What the robot does once the technician has repaired it */
+export enum RobotNextStep {
+  /** Back to the shop (for example because the food is no longer fit to eat) */
+  RETURN_TO_SHOP = 'return_to_shop',
+  /** Go on with the delivery to the customer */
+  CONTINUE_DELIVERY = 'continue_delivery',
+}
+registerEnumType(RobotNextStep, { name: 'RobotNextStep' })
+
 /** The statuses in which a defect still needs work */
 export const OPEN_STATUSES: readonly DefectStatusType[] = [
   DefectStatusType.OPEN,
+  DefectStatusType.ASSIGNED,
   DefectStatusType.EN_ROUTE,
   DefectStatusType.ON_SITE,
 ]

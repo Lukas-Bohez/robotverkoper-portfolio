@@ -98,7 +98,7 @@ describe('who may do what', () => {
   )
 
   it('matches an address in any letter case', async () => {
-    const me = await gql<{ me: { role: { key: string } } }>(ctx.app, ME, {}, 'LukasBohez@Gmail.com')
+    const me = await gql<{ me: { role: { key: string } } }>(ctx.app, ME, {}, 'lukas@example.com')
     expect(me.data?.me.role.key).toBe('admin')
   })
 
@@ -188,8 +188,16 @@ const INTROSPECTION = `{ __schema {
 } }`
 
 /** Operations that are open on purpose: the health check, the simulator (a device), and `me` for any login */
-const PUBLIC = new Set(['health', 'createPairing', 'collectPairing', 'cancelPairing'])
-const ANY_LOGIN = new Set(['me'])
+const PUBLIC = new Set([
+  'health',
+  'createPairing',
+  'collectPairing',
+  'cancelPairing',
+  'simulatorFleet',
+  'connectSimulatorRobot',
+  'simulatorReplacement',
+])
+const ANY_LOGIN = new Set(['me', 'myPreferences', 'saveMyPreferences'])
 
 describe('the auth matrix', () => {
   type Schema = {

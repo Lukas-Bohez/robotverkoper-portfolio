@@ -63,6 +63,55 @@ class GraphqlRobotApi implements RobotApi {
     {'input': telemetry.toJson()},
   );
 
+  bool _conditionUnsupported = false;
+
+  @override
+  Future<void> reportCondition({
+    required bool hasCargo,
+    double? compartmentTemp,
+  }) async {
+    if (_conditionUnsupported) return;
+    try {
+      await _execute(
+        r'mutation ReportCondition($input: ConditionInput!) { reportCondition(input: $input) }',
+        {
+          'input': {
+            'hasCargo': hasCargo,
+            'compartmentTemp': ?compartmentTemp,
+          },
+        },
+      );
+    } on RobotApiException catch (error) {
+      // A platform without this operation answers with an error; do not ask again. A lost connection is tried again.
+      if (!error.message.contains('unreachable')) _conditionUnsupported = true;
+    }
+  }
+
+  @override
+  Future<void> reportRecovered() async {
+    if (_conditionUnsupported) return;
+    try {
+      await _execute(
+        r'mutation ReportCondition($input: ConditionInput!) { reportCondition(input: $input) }',
+        {
+          'input': {
+            'tilted': false,
+            'tiltDegrees': null,
+            'errorCode': null,
+            'errorText': null,
+          },
+        },
+      );
+    } on RobotApiException catch (error) {
+      // Not ignored when the connection was lost: the robot tries again with its next round
+      if (!error.message.contains('unreachable')) {
+        _conditionUnsupported = true;
+      } else {
+        rethrow;
+      }
+    }
+  }
+
   @override
   Future<List<RobotCommand>> pendingCommands() async {
     final data = await _execute(
@@ -108,6 +157,10 @@ class GraphqlRobotApi implements RobotApi {
     r'mutation UnlockWithPin($pin: String!) { unlockWithPin(pin: $pin) }',
     {'pin': pin},
   );
+
+  /// The platform works out the next trip from its own orders: there is nothing to tell it
+  @override
+  Future<void> tripFinished(String tripId) async {}
 
   @override
   Future<Trip?> activeTrip() async {

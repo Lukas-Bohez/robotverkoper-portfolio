@@ -1,6 +1,6 @@
 /**
  * Everything the seller side takes from, and gives to, the platform of the companies.
- * This is the whole contract (see Lukas/CONTRACT.md): nothing else of the platform is visible here.
+ * This is the whole contract (see CONTRACT.md): nothing else of the platform is visible here.
  */
 export type PlatformModelKind = 'FOOD' | 'PARCEL'
 
@@ -9,6 +9,8 @@ export interface PlatformCompany {
   name: string
   subdomain: string
   createdAt: string
+  /** The brand colour of the company (`#rrggbb`), null when none was chosen */
+  brandColor: string | null
 }
 
 export interface PlatformNames {
@@ -51,10 +53,11 @@ export interface RobotLive {
   id: string
   online: boolean
   battery: number | null
+  lastSeenAt?: string | null
 }
 
 /** What the platform last heard from a robot besides its battery: the condition that a technician needs */
-export interface PlatformCondition {
+export interface PlatformCondition extends Partial<RobotLive> {
   id: string
   tilted: boolean
   tiltDegrees: number | null
@@ -76,6 +79,8 @@ export abstract class PlatformGateway {
     subdomain: string
     adminEmail: string
   }): Promise<PlatformCompany>
+  /** The brand colour of a company (`#rrggbb`), or null to clear it: the colour of the company's own app */
+  abstract updateCompanyBrand(companyId: string, color: string | null): Promise<PlatformCompany>
   abstract listRoles(companyId: string, withArchived?: boolean): Promise<PlatformRole[]>
   abstract createRole(companyId: string, input: RoleInput): Promise<PlatformRole>
   abstract updateRole(
@@ -88,6 +93,11 @@ export abstract class PlatformGateway {
   abstract restoreRole(companyId: string, roleId: string): Promise<PlatformRole>
   abstract registerRobot(input: RobotRegistration): Promise<RegisteredRobot>
   abstract retireRobot(robotId: string): Promise<void>
+  /**
+   * A new key for a robot that exists (the old one stops working). A key is shown once, so this is how a robot
+   * nobody has the key of, for example a seeded one, can still be reached by the simulator on this computer.
+   */
+  abstract reissueRobotKey(robotId: string): Promise<RegisteredRobot>
   /** Takes a retired robot back into service: its key works again */
   abstract reinstateRobot(robotId: string): Promise<void>
   abstract robotsLive(ids: string[]): Promise<RobotLive[]>
@@ -101,6 +111,11 @@ export abstract class PlatformGateway {
    * robot reports itself. A real platform does not have this (and the demo seed then skips it).
    */
   simulateTelemetry?(robotId: string, state: { online: boolean; battery: number }): Promise<void>
+  /**
+   * Only for a simulated platform: the problem of a robot was solved. Its condition is clean again and the robot is
+   * sent home, so the robot app picks up its life again. A real platform has its own way and leaves this out.
+   */
+  recoverRobot?(robotId: string, next: 'RETURN' | 'CONTINUE'): Promise<void>
   /** Only for a simulated platform: set the condition of a robot by hand (the demo and the tests) */
   simulateCondition?(
     robotId: string,

@@ -18,12 +18,16 @@ function text(event: ReturnType<typeof timeline>[number]): string {
       return t('timeline.reported', { by: v.by ?? '' })
     case 'condition':
       return t(v.cargo && v.tilted ? 'timeline.conditionBoth' : v.cargo ? 'timeline.conditionCargo' : 'timeline.conditionTilted')
+    case 'assigned':
+      return v.by === v.to ? t('timeline.assignedSelf', { to: v.to ?? '' }) : t('timeline.assigned', { to: v.to ?? '', by: v.by ?? '' })
     case 'claimed':
       return t('timeline.claimed', { by: v.by ?? '' })
     case 'enroute':
       return v.minutes != null ? t('timeline.enrouteEta', { minutes: v.minutes }) : t('timeline.enroute')
     case 'onsite':
       return t('timeline.onsite')
+    case 'reopened':
+      return t('dispatch.reopened', { by: v.by ?? '' })
     case 'resolved':
       return t(`timeline.resolved.${String(v.resolution || 'repaired').toLowerCase()}`)
     default:

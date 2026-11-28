@@ -5,8 +5,8 @@ import type { LocalizedNames } from '../entities/localized-names.entity.js'
  * shows them as the rows of a table). A role holds a list of these keys, plus any extra claims.
  */
 export const SELLER_PERMISSION_GROUPS = {
-  companies: ['companies:read', 'companies:create', 'companies:archive', 'company-roles:manage'],
-  robots: ['robots:read', 'robots:create', 'robots:replace', 'robots:archive'],
+  companies: ['companies:read', 'companies:create', 'companies:brand', 'companies:archive', 'company-roles:manage'],
+  robots: ['robots:read', 'robots:create', 'robots:stock', 'robots:replace', 'robots:archive'],
   defects: ['defects:read', 'defects:report', 'defects:claim', 'defects:close', 'defects:call'],
   team: ['accounts:manage', 'roles:manage', 'audit:read'],
   archive: ['archive:read', 'archive:restore'],

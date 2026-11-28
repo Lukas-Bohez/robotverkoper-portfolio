@@ -10,7 +10,7 @@ services:
     environment:
       AUTH_MODE: firebase
       SEED_DEMO: "false"
-      FIREBASE_PROJECT_ID: ${VITE_FIREBASE_projectId:?Fill in VITE_FIREBASE_projectId in Lukas/seller-pwa/.env}
+      FIREBASE_PROJECT_ID: ${VITE_FIREBASE_projectId:?Fill in VITE_FIREBASE_projectId in seller-pwa/.env}
       SELLER_ADMIN_EMAILS: ${SELLER_ADMIN_EMAILS:?Set SELLER_ADMIN_EMAILS to the e-mail address of the first seller admin}
 
   seller-pwa:
@@ -18,6 +18,7 @@ services:
       target: prod
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:4200}
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-${MAPBOX_TOKEN:-}}
         VITE_FIREBASE_apiKey: ${VITE_FIREBASE_apiKey:?}
         VITE_FIREBASE_authDomain: ${VITE_FIREBASE_authDomain:?}
         VITE_FIREBASE_projectId: ${VITE_FIREBASE_projectId:?}

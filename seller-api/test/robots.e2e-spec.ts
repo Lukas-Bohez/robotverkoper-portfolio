@@ -60,6 +60,30 @@ beforeAll(async () => {
 afterAll(() => ctx.close())
 beforeEach(() => ctx.reset())
 
+const REGISTER_STOCK = `mutation ($input: CreateRobotInput!) {
+  addStockRobot(input: $input) { id serial qrCode inStock companyId apiKeyPrefix }
+}`
+
+it('only a registrar can create a labelled warehouse robot without a platform identity', async () => {
+  const before = ctx.platform.robots.size
+  const variables = { input: { name: 'Reserve food robot', modelId: 'model-food' } }
+  await addAccount(ctx, TECH, 'technician')
+  expect(codeOf(await gql(ctx.app, REGISTER_STOCK, variables, TECH))).toBe('FORBIDDEN')
+  const result = await gql<{ addStockRobot: { id: string; serial: string } }>(ctx.app, REGISTER_STOCK, variables)
+  expect(result.errors).toBeUndefined()
+  const robot = result.data!.addStockRobot
+  expect(robot).toMatchObject({
+    serial: expect.stringMatching(/^RBT-\d{6}$/),
+    qrCode: `rbt:${robot.serial}`,
+    companyId: null,
+    apiKeyPrefix: null,
+    inStock: true,
+  })
+  expect(ctx.platform.robots.size).toBe(before)
+  const stock = await gql<{ stockRobots: { id: string }[] }>(ctx.app, STOCK_ROBOTS, {}, TECH)
+  expect(stock.data?.stockRobots).toEqual(expect.arrayContaining([expect.objectContaining({ id: robot.id })]))
+})
+
 async function makeRobot(companyId = 'c-demo', input: Record<string, unknown> = {}) {
   return gql<CreatedData>(ctx.app, CREATE_ROBOT, {
     companyId,
@@ -187,12 +211,13 @@ describe('what a technician wants to know about a robot (the condition)', () => 
       tilted: true,
       tiltDegrees: 35,
       hasCargo: true,
-      cargoSummary: '2 pizza’s, 1 cola',
+      // Need to know: that there is cargo, not what it is; and a place without a street
+      cargoSummary: 'Lading aan boord',
       compartmentTemp: 6.5,
       lid: 'OPEN',
       errorCode: 'E42',
       location: {
-        address: 'Marksesteenweg 58, Kortrijk',
+        address: 'Locatie',
         geometry: { type: 'Point', coordinates: [3.2647, 50.8283] },
       },
     })
@@ -211,6 +236,35 @@ describe('what a technician wants to know about a robot (the condition)', () => 
     })
     expect(answer.errors).toBeUndefined()
     expect(answer.data?.robot.condition).toBeNull()
+  })
+})
+
+describe('the page of one robot shows whether it is online right now', () => {
+  const ONE = `query ($id: ID!) { robot(id: $id) { status online battery condition { online } } }`
+  interface One {
+    robot: { status: string; online: boolean | null; battery: number | null; condition: { online: boolean | null } | null }
+  }
+
+  it('follows the robot offline and online again, without a list of robots being loaded in between', async () => {
+    const robot = await createRobot(ctx)
+    await setCondition(ctx, robot.id, { hasCargo: false })
+    await ctx.platform.simulateTelemetry(robot.id, { online: false, battery: 40 })
+    const offline = (await gql<One>(ctx.app, ONE, { id: robot.id })).data!.robot
+    expect(offline).toMatchObject({ status: 'OFFLINE', online: false, battery: 40, condition: { online: false } })
+
+    await ctx.platform.simulateTelemetry(robot.id, { online: true, battery: 55 })
+    const online = (await gql<One>(ctx.app, ONE, { id: robot.id })).data!.robot
+    expect(online).toMatchObject({ status: 'ONLINE', online: true, battery: 55, condition: { online: true } })
+  })
+
+  it('keeps the last known state when the platform is down', async () => {
+    const robot = await createRobot(ctx)
+    await ctx.platform.simulateTelemetry(robot.id, { online: true, battery: 70 })
+    await gql<One>(ctx.app, ONE, { id: robot.id })
+    ctx.platform.down = true
+    const answer = await gql<One>(ctx.app, ONE, { id: robot.id })
+    expect(answer.errors).toBeUndefined()
+    expect(answer.data?.robot).toMatchObject({ online: true, battery: 70 })
   })
 })
 

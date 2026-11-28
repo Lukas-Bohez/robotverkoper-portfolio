@@ -1,15 +1,18 @@
-# The whole of Lukas's part in Docker, and nothing of Maciej's: its own MongoDB, its own API, its own PWA.
+# The whole of the project in Docker: its own MongoDB, the platform simulator, the seller API and the seller PWA.
 #
 #   cd Lukas
 #   docker compose up --build
 #
-# Open http://localhost:5174 and log in with docent@howest.be or lukasbohez@gmail.com and any password (local demo logins,
+# Open http://localhost:5174 and log in with docent@howest.be or lukas@example.com and any password (local demo logins,
 # no Firebase needed). Both are superadmin of the seller panel.
-# For the real thing (Firebase logins, the built PWA behind nginx) add docker-compose.firebase.yml, see Lukas/README.md.
+# Optional: a Mapbox token (pk...) in .env as MAPBOX_TOKEN=... gives Mapbox walking routes for the robots and the map in
+# the technician view. Without it: the free OpenStreetMap router and a pin on a plain block. The robot app itself (Flutter)
+# runs on your computer or phone, not in Docker; it connects to http://localhost:4100 and http://localhost:4200.
+# For the real thing (Firebase logins, the built PWA behind nginx) add docker-compose.firebase.yml, see README.md.
 name: robotverkoper
 
 services:
-  # Our own database (MongoDB). Not the database of Maciej: another container, another volume.
+  # Our own database (MongoDB).
   mongo:
     image: mongo:8
     command: ["mongod", "--quiet"]
@@ -24,6 +27,8 @@ services:
 
   platform-simulator:
     build: ./platform-simulator
+    environment:
+      MAPBOX_TOKEN: ${MAPBOX_TOKEN:-}
     ports:
       - "4100:4100"
     volumes:
@@ -42,9 +47,11 @@ services:
       # The demo logins accept anyone: the API refuses them when NODE_ENV=production
       AUTH_MODE: dev
       SEED_DEMO: "true"
-      SELLER_ADMIN_EMAILS: ${SELLER_ADMIN_EMAILS:-docent@howest.be,lukasbohez@gmail.com}
+      SELLER_ADMIN_EMAILS: ${SELLER_ADMIN_EMAILS:-docent@howest.be,lukas@example.com}
       # Container to container
       PLATFORM_URL: http://platform-simulator:4100
+      # Every few seconds the robots are looked at: a robot with a problem gets a defect (WATCH_ROBOTS=false stops it)
+      WATCH_ROBOTS: ${WATCH_ROBOTS:-true}
       # What the robot app (on the host or on a phone) connects to: the address of the host, not of a container
       ROBOT_API_URL: ${ROBOT_API_URL:-http://localhost:4100/graphql}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5174,http://127.0.0.1:5174}
@@ -56,6 +63,8 @@ services:
     build:
       context: ./seller-pwa
       target: dev
+    environment:
+      VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-${MAPBOX_TOKEN:-}}
     depends_on:
       - seller-api
     ports:

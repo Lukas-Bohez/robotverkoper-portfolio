@@ -151,6 +151,55 @@ describe('roles of a company', () => {
     expect(renamed.data?.updateCompanyRole.permissions).toEqual(['orders:read', 'orders:prepare'])
   })
 
+  it('gives a role a name in every language, and changes or clears one translation later', async () => {
+    const role = await createRole('c-demo', 'Kok', ['orders:read'], {
+      en: 'Cook',
+      fr: 'Cuisinier',
+      de: 'Koch',
+    })
+    expect(role.names).toEqual({ nl: 'Kok', en: 'Cook', fr: 'Cuisinier', de: 'Koch' })
+
+    // One language at a time: French changes and the other three stay what they were
+    const french = await gql<{ updateCompanyRole: RoleRow }>(ctx.app, UPDATE_COMPANY_ROLE, {
+      companyId: 'c-demo',
+      roleId: role.id,
+      input: { names: { fr: 'Chef de cuisine' } },
+    })
+    expect(french.data?.updateCompanyRole.names).toEqual({
+      nl: 'Kok',
+      en: 'Cook',
+      fr: 'Chef de cuisine',
+      de: 'Koch',
+    })
+
+    // A translation can be taken away again with null: the screens then fall back to English
+    const cleared = await gql<{ updateCompanyRole: RoleRow }>(ctx.app, UPDATE_COMPANY_ROLE, {
+      companyId: 'c-demo',
+      roleId: role.id,
+      input: { names: { de: null } },
+    })
+    expect(cleared.data?.updateCompanyRole.names?.de).toBeNull()
+    expect(cleared.data?.updateCompanyRole.names?.fr).toBe('Chef de cuisine')
+    expect(cleared.data?.updateCompanyRole.names?.nl).toBe('Kok')
+
+    // Renaming the role carries the Dutch name into every language object
+    const renamed = await gql<{ updateCompanyRole: RoleRow }>(ctx.app, UPDATE_COMPANY_ROLE, {
+      companyId: 'c-demo',
+      roleId: role.id,
+      input: { name: 'Kok in de keuken' },
+    })
+    expect(renamed.data?.updateCompanyRole.name).toBe('Kok in de keuken')
+    expect(renamed.data?.updateCompanyRole.names?.nl).toBe('Kok in de keuken')
+
+    // An empty string is not a name (a name has at least one character): null is how a language is cleared
+    const empty = await gql(ctx.app, UPDATE_COMPANY_ROLE, {
+      companyId: 'c-demo',
+      roleId: role.id,
+      input: { names: { en: '' } },
+    })
+    expect(codeOf(empty)).toBe('BAD_REQUEST')
+  })
+
   it('refuses a permission the platform does not know', async () => {
     const result = await gql(ctx.app, CREATE_COMPANY_ROLE, {
       companyId: 'c-demo',
@@ -176,6 +225,7 @@ describe('roles of a company', () => {
       name: 'Pizza',
       subdomain: 'pizza',
       createdAt: '2026-10-11T09:00:00.000Z',
+      brandColor: null,
     })
 
     const result = await gql<{ copyCompanyRole: { copied: number; skipped: string[] } }>(
@@ -322,7 +372,8 @@ describe('the roles of our own staff (a table of rights, not a fixed list)', () 
     )
     expect(data?.sellerPermissions).toContainEqual({ key: 'defects:claim', group: 'defects' })
     expect(data?.sellerPermissions).toContainEqual({ key: 'archive:restore', group: 'archive' })
-    expect(data?.sellerPermissions).toHaveLength(18)
+    expect(data?.sellerPermissions).toContainEqual({ key: 'companies:brand', group: 'companies' })
+    expect(data?.sellerPermissions).toHaveLength(20)
   })
 
   it('makes a new role with extra claims, and refuses what is neither a right nor a claim', async () => {

@@ -1,6 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { DemoOrders, type DemoOptions } from './demo-orders.ts'
+import { DEMO_PAGE } from './demo-page.ts'
 import { HttpError, readJson, sendJson, text } from './http.ts'
+import type { RouteFinder } from './router.ts'
 import { isPermission, PERMISSIONS } from './permissions.ts'
 import { handleRobotGraphql } from './robot-api.ts'
 
@@ -10,6 +13,8 @@ export interface Company {
   subdomain: string
   adminEmail: string
   createdAt: string
+  /** The brand colour of the company (`#rrggbb`), set by the seller panel; null when none was chosen */
+  brandColor: string | null
 }
 
 /** The name of a role per language (nl, en, fr, de); a language may be left out */
@@ -76,6 +81,8 @@ export interface SeedCompany {
   subdomain: string
   adminEmail: string
   createdAt: string
+  /** A colour for the demo, so the seller panel shows a few brands next to each other */
+  brandColor?: string | null
 }
 
 export interface Snapshot {
@@ -93,15 +100,38 @@ export interface SimulatorOptions {
   restoreFrom?: Snapshot | null
   /** Called after every change, so a program can save the state */
   onChange?: (snapshot: Snapshot) => void
+  /** How the made-up customers and orders of the demo behave (timings; tests change them) */
+  demo?: DemoOptions
+  /** Finds roads for the trips of the demo orders and the way back; without it robots drive straight lines */
+  router?: RouteFinder
 }
 
 /** Subdomains the platform keeps for itself (same list as the real API) */
 const RESERVED = new Set(['www', 'api', 'app', 'admin', 'platform', 'localhost', 'mail', 'static'])
 const SUBDOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** A brand colour, the way the design writes it: #rrggbb */
+const COLOUR = /^#[0-9a-fA-F]{6}$/
 const KEY_PREFIX_LENGTH = 11
 /** A robot that reported less than this long ago is online */
 export const ONLINE_WINDOW_MS = 20_000
+
+/**
+ * Need to know: a state saved by an older version may still hold the dishes, the name or the street of an order in the
+ * condition of a robot. Only the number of the order and general words for a place survive a restart.
+ */
+function anonymous(condition: Condition | null): Condition | null {
+  if (!condition) return null
+  const order = /^Bestelling #\d+ \((eten|pakket)\)$/
+  const places = ['Bij de winkel', 'Onderweg', 'Bij een klant']
+  return {
+    ...condition,
+    cargoSummary: condition.hasCargo ? (condition.cargoSummary && order.test(condition.cargoSummary) ? condition.cargoSummary : 'Lading aan boord') : null,
+    location: condition.location
+      ? { ...condition.location, address: places.includes(condition.location.address) ? condition.location.address : 'Locatie' }
+      : null,
+  }
+}
 
 export function hashKey(apiKey: string): string {
   return createHash('sha256').update(apiKey, 'utf8').digest('hex')
@@ -118,10 +148,19 @@ function sameToken(presented: string, expected: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
+/** The brand colour of a company: `#rrggbb`, or null when none is chosen (an empty value clears it) */
+function colour(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null
+  if (typeof value !== 'string' || !COLOUR.test(value)) {
+    throw new HttpError(400, 'invalid_colour', 'A colour is #rrggbb, for example #4f46e5')
+  }
+  return value.toLowerCase()
+}
+
 /**
  * The platform of the companies, played by a small program: companies, their roles and the robots
  * with a key. It keeps everything in memory (a restart starts from the seed), so the seller part
- * of Lukas never holds real company data. The contract is described in Lukas/CONTRACT.md.
+ * of Lukas never holds real company data. The contract is described in CONTRACT.md.
  */
 export class PlatformState {
   readonly companies = new Map<string, Company>()
@@ -132,7 +171,7 @@ export class PlatformState {
   constructor(seed: SeedCompany[] = [], now: () => Date = () => new Date()) {
     this.now = now
     for (const company of seed) {
-      this.companies.set(company.id, { ...company })
+      this.companies.set(company.id, { ...company, brandColor: company.brandColor ?? null })
       this.addDefaultRoles(company.id)
     }
   }
@@ -163,7 +202,14 @@ export class PlatformState {
         throw new HttpError(409, 'subdomain_taken', `The subdomain "${subdomain}" is taken`)
       }
     }
-    const company: Company = { id: randomUUID(), name, subdomain, adminEmail, createdAt: this.now().toISOString() }
+    const company: Company = {
+      id: randomUUID(),
+      name,
+      subdomain,
+      adminEmail,
+      createdAt: this.now().toISOString(),
+      brandColor: colour(input.brandColor),
+    }
     this.companies.set(company.id, company)
     this.addDefaultRoles(company.id)
     return company
@@ -173,6 +219,26 @@ export class PlatformState {
     const company = this.companies.get(id)
     if (!company) throw new HttpError(404, 'company_not_found', 'This company does not exist')
     return company
+  }
+
+  /** The brand colour of a company, set from the seller panel; null clears it */
+  setBrandColor(id: string, value: unknown): Company {
+    const company = this.company(id)
+    company.brandColor = colour(value)
+    return company
+  }
+
+  /**
+   * Gives the companies of the demo their colour when a saved state comes from before colours existed, so the demo does
+   * not start with three colourless companies. A colour that was chosen is never overwritten.
+   */
+  seedBrandColours(seed: SeedCompany[]): void {
+    for (const item of seed) {
+      const company = this.companies.get(item.id)
+      if (company && company.brandColor === null && item.brandColor) {
+        company.brandColor = item.brandColor.toLowerCase()
+      }
+    }
   }
 
   /** The permission list of a request: known keys only, each once */
@@ -296,6 +362,19 @@ export class PlatformState {
     return robot
   }
 
+  /**
+   * Gives a robot a new key (the old one stops working). A key is shown once and only its hash is kept, so a robot
+   * that nobody has the key of (a seeded one) can only be reached this way. Not for a retired robot.
+   */
+  rekey(id: string): { robot: Robot; apiKey: string } {
+    const robot = this.robot(id)
+    if (robot.retired) throw new HttpError(409, 'robot_retired', 'This robot is retired')
+    const apiKey = generateApiKey()
+    robot.apiKeyPrefix = apiKey.slice(0, KEY_PREFIX_LENGTH)
+    robot.keyHash = hashKey(apiKey)
+    return { robot, apiKey }
+  }
+
   /** The key stops working and the robot goes offline. Calling it twice is fine. */
   retire(id: string): Robot {
     const robot = this.robot(id)
@@ -391,10 +470,10 @@ export class PlatformState {
   }
 
   /** The condition of the robots that have one (a robot that never reported one is left out) */
-  conditions(ids: string[]): ({ id: string } & Condition)[] {
+  conditions(ids: string[]): (Condition & ReturnType<PlatformState['live']>[number])[] {
     return ids.flatMap((id) => {
       const robot = this.robots.get(id)
-      return robot?.condition ? [{ id, ...robot.condition }] : []
+      return robot?.condition ? [{ id, ...robot.condition, ...this.liveOf(robot) }] : []
     })
   }
 
@@ -403,6 +482,7 @@ export class PlatformState {
     const robot = this.robot(id)
     if (robot.retired) throw new HttpError(409, 'robot_retired', 'This robot is retired')
     if (typeof input.online === 'boolean') robot.online = input.online
+    if (input.online === true) robot.lastSeenAt = this.now().toISOString()
     robot.pinned = true
     if (input.battery !== undefined) {
       const battery = Number(input.battery)
@@ -423,7 +503,9 @@ export class PlatformState {
   }
 
   restore(snapshot: Snapshot): void {
-    for (const company of snapshot.companies) this.companies.set(company.id, company)
+    for (const company of snapshot.companies) {
+      this.companies.set(company.id, { ...company, brandColor: company.brandColor ?? null })
+    }
     for (const role of snapshot.roles) {
       this.roles.set(role.id, { ...role, names: role.names ?? null, archivedAt: role.archivedAt ?? null })
     }
@@ -433,7 +515,7 @@ export class PlatformState {
         keyHash: robot.keyHash ?? '',
         lastSeenAt: robot.lastSeenAt ?? null,
         pinned: robot.pinned ?? false,
-        condition: robot.condition ?? null,
+        condition: anonymous(robot.condition ?? null),
       })
     }
   }
@@ -448,6 +530,12 @@ export class PlatformState {
     return undefined
   }
 
+  /** The shop charges a robot that stands there: its battery goes up (the demo has no charging station) */
+  charge(robot: Robot, percent: number): void {
+    if (robot.battery === null) return
+    robot.battery = Math.min(100, Math.max(0, robot.battery + percent))
+  }
+
   /** What the robot itself says: it is online and has this battery */
   report(robot: Robot, battery: number): void {
     robot.lastSeenAt = this.now().toISOString()
@@ -457,16 +545,17 @@ export class PlatformState {
   }
 
   /** A robot that reported itself is online while it keeps reporting; otherwise what was set */
-  private liveOf(robot: Robot): { online: boolean; battery: number | null } {
-    if (robot.retired) return { online: false, battery: robot.battery }
+  private liveOf(robot: Robot): { online: boolean; battery: number | null; lastSeenAt: string | null } {
+    const telemetry = { battery: robot.battery, lastSeenAt: robot.lastSeenAt ?? null }
+    if (robot.retired) return { online: false, ...telemetry }
     if (robot.lastSeenAt !== null && !robot.pinned) {
       const age = this.now().getTime() - new Date(robot.lastSeenAt).getTime()
-      return { online: age <= ONLINE_WINDOW_MS, battery: robot.battery }
+      return { online: age <= ONLINE_WINDOW_MS, ...telemetry }
     }
-    return { online: robot.online, battery: robot.battery }
+    return { online: robot.online, ...telemetry }
   }
 
-  live(ids: string[]): { id: string; online: boolean; battery: number | null }[] {
+  live(ids: string[]): ({ id: string } & ReturnType<PlatformState['liveOf']>)[] {
     return ids
       .map((id) => this.robots.get(id))
       .filter((robot): robot is Robot => robot !== undefined)
@@ -477,13 +566,25 @@ export class PlatformState {
 type Handler = (match: RegExpMatchArray, body: Record<string, unknown>, url: URL) => { status: number; body: unknown }
 
 /** The HTTP server: health without a token, everything else with `Authorization: Bearer <token>` */
-export function createPlatformSimulator(options: SimulatorOptions): { server: Server; state: PlatformState } {
+export function createPlatformSimulator(options: SimulatorOptions): {
+  server: Server
+  state: PlatformState
+  demo: DemoOrders
+} {
   const state = new PlatformState(options.restoreFrom ? [] : options.companies, options.now)
   if (options.restoreFrom) state.restore(options.restoreFrom)
+  // A state saved before companies had a colour would otherwise start the demo with three grey companies
+  if (options.restoreFrom && options.companies) state.seedBrandColours(options.companies)
+  const demo = new DemoOrders(state, { now: options.now, router: options.router, ...options.demo })
 
   const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
     { method: 'GET', pattern: /^\/companies$/, handler: () => ({ status: 200, body: [...state.companies.values()] }) },
     { method: 'POST', pattern: /^\/companies$/, handler: (_m, body) => ({ status: 201, body: state.createCompany(body) }) },
+    {
+      method: 'PUT',
+      pattern: /^\/companies\/([^/]+)\/brand$/,
+      handler: (m, body) => ({ status: 200, body: state.setBrandColor(m[1] ?? '', body.color) }),
+    },
     {
       method: 'GET',
       pattern: /^\/companies\/([^/]+)\/roles$/,
@@ -511,6 +612,23 @@ export function createPlatformSimulator(options: SimulatorOptions): { server: Se
       method: 'POST',
       pattern: /^\/companies\/([^/]+)\/roles\/([^/]+)\/restore$/,
       handler: (m) => ({ status: 200, body: state.restoreRole(m[1] ?? '', m[2] ?? '') }),
+    },
+    {
+      method: 'POST',
+      pattern: /^\/robots\/([^/]+)\/rekey$/,
+      handler: (m) => {
+        const { robot, apiKey } = state.rekey(m[1] ?? '')
+        return { status: 200, body: { id: robot.id, apiKey, apiKeyPrefix: robot.apiKeyPrefix } }
+      },
+    },
+    {
+      method: 'POST',
+      pattern: /^\/robots\/([^/]+)\/recover$/,
+      handler: (m, body) => {
+        const robot = state.robot(m[1] ?? '')
+        demo.recover(robot, body.next === 'CONTINUE' ? 'CONTINUE' : 'RETURN')
+        return { status: 200, body: { id: robot.id, recovered: true } }
+      },
     },
     {
       method: 'POST',
@@ -581,7 +699,7 @@ export function createPlatformSimulator(options: SimulatorOptions): { server: Se
     const key = req.headers['x-api-key']
     const body = await readJson(req)
     // Like a GraphQL server: errors travel in a 200 answer
-    sendJson(res, 200, handleRobotGraphql(state, typeof key === 'string' ? key : '', body))
+    sendJson(res, 200, await handleRobotGraphql(state, typeof key === 'string' ? key : '', body, demo))
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -593,6 +711,27 @@ export function createPlatformSimulator(options: SimulatorOptions): { server: Se
     if (url.pathname === '/graphql') {
       await handleGraphql(req, res)
       return
+    }
+    // The demo page and its orders: made-up data, on the address of this computer only (see BIND_HOST)
+    if (req.method === 'GET' && (url.pathname === '/demo' || url.pathname === '/demo/')) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
+      res.end(DEMO_PAGE)
+      return
+    }
+    if (url.pathname === '/demo/orders') {
+      if (req.method === 'GET') {
+        sendJson(res, 200, demo.overview())
+        return
+      }
+      if (req.method === 'POST') {
+        const body = await readJson(req)
+        const companyId = typeof body.companyId === 'string' ? body.companyId : ''
+        const order = demo.placeOrder(companyId)
+        if (!order) throw new HttpError(409, 'no_robot', 'This company does not exist or has no robot to deliver with')
+        sendJson(res, 201, order)
+        return
+      }
+      throw new HttpError(405, 'method_not_allowed', 'This method is not allowed here')
     }
     const header = req.headers.authorization ?? ''
     const presented = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : ''
@@ -633,5 +772,5 @@ export function createPlatformSimulator(options: SimulatorOptions): { server: Se
       sendJson(res, 500, { code: 'internal', message: 'Something went wrong in the platform simulator' })
     })
   })
-  return { server, state }
+  return { server, state, demo }
 }

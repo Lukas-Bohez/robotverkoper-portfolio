@@ -59,7 +59,7 @@ describe('migrating a database of the first version', () => {
   it('moves every old document to the new shape without a duplicate key error', async () => {
     const versions = new DatabaseVersionService({ mongodbUri: uri } as AppConfig)
     const applied = await versions.migrate()
-    expect(applied.map(migration => migration.id)).toEqual([3, 4])
+    expect(applied.map(migration => migration.id)).toEqual([3, 4, 5])
 
     const db = client.db()
     const companies = await db.collection('companies').find().sort({ name: 1 }).toArray()

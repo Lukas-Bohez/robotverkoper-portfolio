@@ -14,15 +14,26 @@ const descriptionId = useId()
 const dialog = ref<HTMLElement | null>(null)
 let previouslyFocused: HTMLElement | null = null
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]'
+
+function tabStops() {
+  return [...(dialog.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter(
+    item => item.tabIndex >= 0 && !item.matches(':disabled, input[type="hidden"]') &&
+      !item.closest('[hidden], [inert]') && item.getClientRects().length > 0 &&
+      !['hidden', 'collapse'].includes(getComputedStyle(item).visibility),
+  )
+}
 
 onMounted(() => {
   previouslyFocused = document.activeElement as HTMLElement | null
-  const first = dialog.value?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog.value?.querySelector<HTMLElement>(FOCUSABLE)
+  const items = tabStops()
+  const first = items.find(item => item.hasAttribute('data-autofocus')) ?? items[0]
   ;(first ?? dialog.value)?.focus()
 })
 
-onBeforeUnmount(() => previouslyFocused?.focus?.())
+onBeforeUnmount(() => {
+  if (previouslyFocused?.isConnected) previouslyFocused.focus()
+})
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
@@ -31,11 +42,14 @@ function onKeydown(event: KeyboardEvent) {
     return
   }
   if (event.key !== 'Tab' || !dialog.value) return
-  const items = [...dialog.value.querySelectorAll<HTMLElement>(FOCUSABLE)]
+  const items = tabStops()
   const first = items[0]
   const last = items.at(-1)
-  if (!first || !last) return
-  if (event.shiftKey && document.activeElement === first) {
+  if (!first || !last) {
+    event.preventDefault()
+    return
+  }
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.value)) {
     event.preventDefault()
     last.focus()
   } else if (!event.shiftKey && document.activeElement === last) {
@@ -61,13 +75,13 @@ function onKeydown(event: KeyboardEvent) {
       :aria-describedby="props.description ? descriptionId : undefined"
       :data-testid="testid ?? 'dialog'"
       :class="[
-        'flex max-h-[92vh] w-full flex-col gap-4 overflow-y-auto rounded-t-3xl bg-default p-6 shadow-xl outline-none md:gap-6 md:rounded-2xl md:p-8',
+        'flex max-h-[92dvh] w-full flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-3xl bg-default p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl outline-none md:gap-6 md:rounded-2xl md:p-8',
         wide ? 'md:max-w-xl' : 'md:max-w-[480px]',
       ]"
     >
       <span class="mx-auto -mt-2 h-1 w-10 rounded-full bg-accented md:hidden" aria-hidden="true" />
-      <h2 :id="titleId" class="text-card font-semibold">{{ title }}</h2>
-      <p v-if="description" :id="descriptionId" class="text-small text-muted">{{ description }}</p>
+      <h2 :id="titleId" class="wrap-anywhere text-card font-semibold">{{ title }}</h2>
+      <p v-if="description" :id="descriptionId" class="wrap-anywhere text-small text-muted">{{ description }}</p>
       <slot />
     </section>
   </div>

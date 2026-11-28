@@ -31,6 +31,31 @@ export class RobotModelsLoader {
 }
 
 /**
+ * The open defects of the robots of one request in a single query: the robot of a defect carries them too, and a list of
+ * 30 defects costs one question, not 30.
+ */
+@Injectable({ scope: Scope.REQUEST })
+export class RobotOpenDefectsLoader {
+  private readonly loader: DataLoader<Robot, string[], string>
+
+  constructor(robots: RobotsService) {
+    this.loader = new DataLoader(
+      async (batch) => {
+        const found = await robots.openDefectIdsOf(
+          batch.flatMap((robot) => (robot.platformId ? [robot.platformId] : [])),
+        )
+        return batch.map((robot) => found.get(robot.platformId ?? '') ?? [])
+      },
+      { cacheKeyFn: (robot) => robot.id },
+    )
+  }
+
+  load(robot: Robot): Promise<string[]> {
+    return this.loader.load(robot)
+  }
+}
+
+/**
  * The condition of the robots of one request in a single call to the platform: a list of 30 robots that all ask
  * for their condition costs one question to the platform, not 30.
  */

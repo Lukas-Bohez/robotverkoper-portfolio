@@ -32,6 +32,18 @@ export class NearbyDefect {
   distanceMeters: number
 }
 
+@ObjectType({ description: 'Someone who can work on defects, and how many open defects they already have' })
+export class Technician {
+  @Field(() => String)
+  email: string
+
+  @Field(() => Int, { description: 'Open defects that are assigned to this person' })
+  openDefects: number
+
+  @Field(() => [String])
+  capabilities: string[]
+}
+
 @ObjectType({ description: 'Someone called for a technician, or a technician asked for help' })
 export class TechnicianCall {
   @Field(() => String, { description: 'CALL (an administrator calls) or HELP (a technician asks)' })
@@ -48,6 +60,12 @@ export class TechnicianCall {
 
   @Field(() => String)
   summary: string
+
+  @Field(() => String, {
+    nullable: true,
+    description: 'The problem behind the summary as a code (E-TILT...) when the robot reported it itself',
+  })
+  problemCode?: string | null
 
   @Field(() => Boolean, { description: 'There is food or a parcel inside: this is urgent' })
   hasCargo: boolean

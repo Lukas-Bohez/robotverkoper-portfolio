@@ -1,6 +1,6 @@
 /**
- * The permission keys of the platform (a copy of packages/api/src/roles/permissions.ts).
- * This list is the only vocabulary the seller side shares with the platform: see Lukas/CONTRACT.md.
+ * The permission keys of the platform (the same list as seller-api/src/permissions.ts).
+ * This list is the only vocabulary the seller side shares with the platform: see CONTRACT.md.
  */
 export const PERMISSIONS = [
   'tenant:manage',

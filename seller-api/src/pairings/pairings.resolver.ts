@@ -10,7 +10,13 @@ import {
 import type { Caller } from '../authentication/request.js'
 import { PUB_SUB } from '../common/realtime/realtime.module.js'
 import { CreatePairingInput, DeliverKeyInput } from './dto/pairing.inputs.js'
-import { PairingCollection, PairingTicket, WaitingPairing } from './pairing.models.js'
+import {
+  PairingCollection,
+  PairingTicket,
+  SimulatorCompany,
+  SimulatorConnection,
+  WaitingPairing,
+} from './pairing.models.js'
 import { PairingsService, WAITING_PAIRINGS_CHANGED } from './pairings.service.js'
 
 @Resolver(() => WaitingPairing)
@@ -53,6 +59,42 @@ export class PairingsResolver {
   ): Promise<boolean> {
     await this.pairings.cancel(id, secret)
     return true
+  }
+
+  // A simulator on the computer of this API picks a robot itself: by company, then by robot
+
+  @Public()
+  @Query(() => [SimulatorCompany], {
+    description:
+      'Every company with its robots, for a simulator on the same computer as this API (nothing for any other caller)',
+  })
+  simulatorFleet(@FromThisComputer() fromThisComputer: boolean): Promise<SimulatorCompany[]> {
+    return this.pairings.fleetForSimulator(fromThisComputer)
+  }
+
+  @Public()
+  @Mutation(() => SimulatorConnection, {
+    description:
+      'A simulator on the same computer becomes this robot: it gets a new key, the old key stops working.',
+  })
+  connectSimulatorRobot(
+    @FromThisComputer() fromThisComputer: boolean,
+    @Args('robotId', { type: () => ID }) robotId: string,
+  ): Promise<SimulatorConnection> {
+    return this.pairings.connectSimulator(fromThisComputer, robotId)
+  }
+
+  @Public()
+  @Query(() => SimulatorConnection, {
+    nullable: true,
+    description:
+      'A simulator on the same computer asks if the robot of its key was replaced: it gets the key of the replacement (a new key), else null.',
+  })
+  simulatorReplacement(
+    @FromThisComputer() fromThisComputer: boolean,
+    @Args('keyPrefix') keyPrefix: string,
+  ): Promise<SimulatorConnection | null> {
+    return this.pairings.replacementFor(fromThisComputer, keyPrefix)
   }
 
   // The seller's side

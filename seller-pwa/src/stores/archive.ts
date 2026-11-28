@@ -13,7 +13,7 @@ export const useArchiveStore = defineStore('archive', () => {
   const items = ref<ArchivedItem[]>([])
   const years = ref<number[]>([])
 
-  async function load(filter: { kind?: ArchiveKind | null; year?: number | null } = {}): Promise<void> {
+  async function load(filter: { kind?: ArchiveKind | null; year?: number | null; beforeYear?: number | null } = {}): Promise<void> {
     const { data } = await apolloClient.query({ query: ARCHIVE, variables: filter })
     items.value = data.archive
   }

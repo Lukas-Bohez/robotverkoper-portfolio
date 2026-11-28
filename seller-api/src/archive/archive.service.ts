@@ -25,8 +25,8 @@ export class ArchiveService {
     private readonly defects: DefectsService,
   ) {}
 
-  /** The archived items of one kind (or of all kinds), newest first; `year` limits them to the year they were archived */
-  async list(kind?: ArchiveKind | null, year?: number | null): Promise<ArchivedItem[]> {
+  /** The archived items of one kind (or of all kinds), newest first; `year` limits them to the year they were archived, `beforeYear` to what was archived before that year */
+  async list(kind?: ArchiveKind | null, year?: number | null, beforeYear?: number | null): Promise<ArchivedItem[]> {
     const wants = (wanted: ArchiveKind) => !kind || kind === wanted
     const items: ArchivedItem[] = []
 
@@ -105,6 +105,7 @@ export class ArchiveService {
 
     return items
       .filter((item) => !year || item.archivedAt.getUTCFullYear() === year)
+      .filter((item) => !beforeYear || item.archivedAt.getUTCFullYear() < beforeYear)
       .sort((a, b) => b.archivedAt.getTime() - a.archivedAt.getTime())
   }
 

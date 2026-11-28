@@ -12,6 +12,7 @@ type Fields = Parameters<typeof defectStatus>[0]
 /** A defect that was just reported: nothing happened to it yet */
 const fresh = (changes: Partial<Fields> = {}): Fields => ({
   createdAt: REPORTED,
+  assignedTo: null,
   claimedAt: null,
   onSiteAt: null,
   resolvedAt: null,
@@ -23,10 +24,15 @@ const fresh = (changes: Partial<Fields> = {}): Fields => ({
 describe('defectStatus: the status follows from what happened (the first matching row of the table wins)', () => {
   const rows: [string, Fields, DefectStatusType][] = [
     ['nothing happened', fresh(), DefectStatusType.OPEN],
-    ['a technician took it', fresh({ claimedAt: LATER }), DefectStatusType.EN_ROUTE],
+    ['it was assigned, the technician has not left', fresh({ assignedTo: 'bob@x.be' }), DefectStatusType.ASSIGNED],
+    [
+      'the assigned technician left',
+      fresh({ assignedTo: 'bob@x.be', claimedAt: LATER }),
+      DefectStatusType.EN_ROUTE,
+    ],
     [
       'the technician arrived',
-      fresh({ claimedAt: LATER, onSiteAt: EVEN_LATER }),
+      fresh({ assignedTo: 'bob@x.be', claimedAt: LATER, onSiteAt: EVEN_LATER }),
       DefectStatusType.ON_SITE,
     ],
     [
@@ -82,12 +88,26 @@ describe('defectStatus: the status follows from what happened (the first matchin
     )
   })
 
-  it('only OPEN, EN_ROUTE and ON_SITE still need work', () => {
-    const needsWork = [DefectStatusType.OPEN, DefectStatusType.EN_ROUTE, DefectStatusType.ON_SITE]
+  it('only OPEN, ASSIGNED, EN_ROUTE and ON_SITE still need work', () => {
+    const needsWork = [
+      DefectStatusType.OPEN,
+      DefectStatusType.ASSIGNED,
+      DefectStatusType.EN_ROUTE,
+      DefectStatusType.ON_SITE,
+    ]
     expect([...OPEN_STATUSES]).toEqual(needsWork)
     for (const [name, defect, expected] of rows) {
       expect(OPEN_STATUSES.includes(defectStatus(defect)), name).toBe(needsWork.includes(expected))
     }
+  })
+
+  it('leaving counts before the assignment: an old document that only has claimedAt is still on its way', () => {
+    expect(defectStatus(fresh({ claimedAt: LATER }))).toBe(DefectStatusType.EN_ROUTE)
+  })
+
+  it('a defect that is assigned is not open any more, but is not on its way either', () => {
+    expect(defectStatus(fresh({ assignedTo: 'bob@x.be' }))).toBe(DefectStatusType.ASSIGNED)
+    expect(defectStatus(fresh({ assignedTo: null }))).toBe(DefectStatusType.OPEN)
   })
 
   it('a defect without a known report date does not crash (an old document)', () => {

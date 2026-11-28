@@ -3,6 +3,7 @@ import baseline from './0001-baseline.js'
 import sellerIndexes from './0002-seller-indexes.js'
 import rolesAndSoftDelete from './0003-roles-and-soft-delete.js'
 import defectLifecycle from './0004-defect-lifecycle.js'
+import anonymousPlacesAndCargo from './0005-anonymous-places-and-cargo.js'
 
 /**
  * Every migration, in the order they must run. To add one: create `NNNN-short-name.ts` next to this file
@@ -13,6 +14,7 @@ export const migrations: Migration[] = [
   sellerIndexes,
   rolesAndSoftDelete,
   defectLifecycle,
+  anonymousPlacesAndCargo,
 ]
 
 const ids = migrations.map((migration) => migration.id)

@@ -361,6 +361,19 @@ describe('cold storage: old data leaves the daily lists but is kept', () => {
       (await gql<{ defects: unknown[] }>(ctx.app, DEFECTS, { onlyOpen: false, year: 2025 })).data
         ?.defects,
     ).toEqual([])
+    // The archive chip holds only what no year chip shows: everything before the oldest chip
+    const before2025 = await gql<{ defects: { summary: string }[] }>(ctx.app, DEFECTS, {
+      onlyOpen: false,
+      includeCold: true,
+      beforeYear: 2025,
+    })
+    expect(before2025.data!.defects.map((defect) => defect.summary)).toEqual(['Klep van 2024'])
+    const before2024 = await gql<{ defects: unknown[] }>(ctx.app, DEFECTS, {
+      onlyOpen: false,
+      includeCold: true,
+      beforeYear: 2024,
+    })
+    expect(before2024.data!.defects).toEqual([])
   })
 
   it('moves old lines of the log too, and shows them only on request', async () => {

@@ -6,7 +6,7 @@ import { Defect } from '../defects/entities/defect.entity.js'
 import { RobotModel } from './entities/robot-model.entity.js'
 import { Robot } from './entities/robot.entity.js'
 import { RobotFieldsResolver } from './robot-fields.resolver.js'
-import { RobotConditionsLoader, RobotModelsLoader } from './robots.loaders.js'
+import { RobotConditionsLoader, RobotModelsLoader, RobotOpenDefectsLoader } from './robots.loaders.js'
 import { RobotsResolver } from './robots.resolver.js'
 import { RobotsService } from './robots.service.js'
 
@@ -18,7 +18,8 @@ import { RobotsService } from './robots.service.js'
     RobotFieldsResolver,
     RobotModelsLoader,
     RobotConditionsLoader,
+    RobotOpenDefectsLoader,
   ],
-  exports: [RobotsService],
+  exports: [RobotsService, RobotConditionsLoader],
 })
 export class RobotsModule {}

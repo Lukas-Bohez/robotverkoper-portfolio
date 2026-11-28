@@ -63,6 +63,15 @@ export class RobotsResolver {
     return this.robots.stock()
   }
 
+  @RequirePermissions('robots:stock')
+  @Mutation(() => Robot, { description: 'Register a built robot in warehouse stock' })
+  addStockRobot(
+    @CurrentCaller() caller: Caller,
+    @Args('input') input: CreateRobotInput,
+  ): Promise<Robot> {
+    return this.robots.addToStock(caller.email, input)
+  }
+
   @RequirePermissions('robots:create')
   @Mutation(() => CreatedRobot, {
     description: 'Makes a robot for a company and hands out its key. The key is shown this once.',

@@ -8,6 +8,7 @@ import {
   COMPANY_ROLES,
   COPY_COMPANY_ROLE,
   CREATE_COMPANY_ROLE,
+  CREATE_ROLE_PRESET,
   REMOVE_COMPANY_ROLE,
   REMOVE_ROLE_PRESET,
   RESTORE_COMPANY_ROLE,
@@ -15,7 +16,9 @@ import {
   ROLE_PRESETS,
   SAVE_ROLE_AS_PRESET,
   UPDATE_COMPANY_ROLE,
+  UPDATE_ROLE_PRESET,
   type CompanyRoleInput,
+  type RolePresetInput,
 } from '@/graphql/company-roles.query'
 import { i18n } from '@/i18n'
 
@@ -93,6 +96,26 @@ export const useCompanyRolesStore = defineStore('companyRoles', () => {
     return data.saveRoleAsPreset
   }
 
+  /** A preset made from scratch: a role with a name per language and the rights it holds */
+  async function createPreset(input: RolePresetInput): Promise<RolePreset> {
+    const { data } = await apolloClient.mutate({
+      mutation: CREATE_ROLE_PRESET,
+      variables: { language: language(), input },
+    })
+    if (!data) throw new Error('No preset came back')
+    return data.createRolePreset
+  }
+
+  /** Changes the names (per language) and the rights of a preset that already exists */
+  async function updatePreset(id: string, input: Partial<RolePresetInput>): Promise<RolePreset> {
+    const { data } = await apolloClient.mutate({
+      mutation: UPDATE_ROLE_PRESET,
+      variables: { language: language(), id, input },
+    })
+    if (!data) throw new Error('No preset came back')
+    return data.updateRolePreset
+  }
+
   /** Gives the roles of these presets to these companies (a company that has the role keeps its own) */
   async function applyPresets(presetIds: string[], companyIds: string[]): Promise<RoleCopyResult> {
     const total: RoleCopyResult = { copied: 0, skipped: [] }
@@ -131,6 +154,8 @@ export const useCompanyRolesStore = defineStore('companyRoles', () => {
     copy,
     loadPresets,
     saveAsPreset,
+    createPreset,
+    updatePreset,
     applyPresets,
     removePreset,
     restorePreset,

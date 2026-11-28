@@ -17,6 +17,7 @@ import {
   DefectsChanged,
   NearbyDefect,
   ReplacedRobot,
+  Technician,
   TechnicianCall,
 } from './models/defect.models.js'
 
@@ -41,6 +42,7 @@ export class DefectsResolver {
     @Args('includeCold', { defaultValue: false }) includeCold: boolean,
     @Args('mine', { defaultValue: false }) mine: boolean,
     @Args('year', { type: () => Int, nullable: true }) year: number | undefined,
+    @Args('beforeYear', { type: () => Int, nullable: true }) beforeYear: number | undefined,
     @CurrentCaller() caller: Caller,
   ): Promise<Defect[]> {
     return this.defects.findAll({
@@ -48,6 +50,7 @@ export class DefectsResolver {
       withDeleted,
       includeCold,
       year,
+      beforeYear,
       assignedTo: mine ? caller.email : null,
     })
   }
@@ -63,8 +66,9 @@ export class DefectsResolver {
     @Args('withDeleted', { defaultValue: false }) withDeleted: boolean,
     @Args('includeCold', { defaultValue: false }) includeCold: boolean,
     @Args('year', { type: () => Int, nullable: true }) year?: number,
+    @Args('beforeYear', { type: () => Int, nullable: true }) beforeYear?: number,
   ): Promise<Defect[]> {
-    return this.defects.findByStatus(statuses, { withDeleted, includeCold, year })
+    return this.defects.findByStatus(statuses, { withDeleted, includeCold, year, beforeYear })
   }
 
   @RequirePermissions('defects:read')
@@ -87,6 +91,16 @@ export class DefectsResolver {
     return this.defects.nearby(defectId, radiusMeters)
   }
 
+  @RequirePermissions('defects:call')
+  @Query(() => [Technician], {
+    name: 'technicians',
+    description:
+      'The people a dispatcher can give a defect to, the one with the fewest open defects first',
+  })
+  technicians(): Promise<Technician[]> {
+    return this.defects.technicians()
+  }
+
   // ---- mutations ----
 
   @RequirePermissions('defects:report')
@@ -103,7 +117,28 @@ export class DefectsResolver {
 
   @RequirePermissions('defects:claim')
   @Mutation(() => Defect, {
-    description: '"Ik ga erheen": a technician takes the defect (more than one is fine)',
+    description:
+      'Gives the defect to a technician. A technician can give it to himself; giving it to someone else is for the dispatcher (the right to call technicians). Only the assigned technician can leave.',
+  })
+  assignDefect(
+    @CurrentCaller() caller: Caller,
+    @Args('id', { type: () => ID }) id: string,
+    @Args('technician', { description: 'The e-mail address of the technician' }) technician: string,
+    @Args('expectedAssignedTo', { type: () => String, nullable: true }) expectedAssignedTo?: string | null,
+  ): Promise<Defect> {
+    return this.defects.assign(
+      caller.email,
+      id,
+      technician,
+      caller.permissions.includes('defects:call'),
+      expectedAssignedTo,
+    )
+  }
+
+  @RequirePermissions('defects:claim')
+  @Mutation(() => Defect, {
+    description:
+      '"Ik ga erheen": the technician the defect is assigned to leaves. Without an assignment it stays open.',
   })
   claimDefect(
     @CurrentCaller() caller: Caller,
@@ -141,6 +176,17 @@ export class DefectsResolver {
   }
 
   @RequirePermissions('defects:close')
+  @Mutation(() => Defect, {
+    description: 'The food was taken out of the robot (the same as ticking it off in the check)',
+  })
+  removeDefectCargo(
+    @CurrentCaller() caller: Caller,
+    @Args('id', { type: () => ID }) id: string,
+  ): Promise<Defect> {
+    return this.defects.cargoTakenOut(caller.email, id)
+  }
+
+  @RequirePermissions('defects:close')
   @Mutation(() => Defect, { description: 'Closes a defect: repaired, or a false alarm' })
   closeDefect(
     @CurrentCaller() caller: Caller,
@@ -153,7 +199,7 @@ export class DefectsResolver {
   @RequirePermissions('robots:replace')
   @Mutation(() => ReplacedRobot, {
     description:
-      'Replaces the robot of a defect: its key stops working and a new robot with a new key takes its place (scan its QR code, or leave the code out to make one)',
+      'Replaces the robot of a defect with an available warehouse robot of the same kind, selected by its QR code',
   })
   replaceRobot(
     @CurrentCaller() caller: Caller,
@@ -183,6 +229,19 @@ export class DefectsResolver {
     @Args('id', { type: () => ID }) id: string,
   ): Promise<Defect> {
     return this.defects.requestHelp(caller.email, id)
+  }
+
+  @RequirePermissions('defects:close')
+  @Mutation(() => Defect, {
+    description:
+      'Reopens a repair that did not hold: the defect is open again (any technician can take it), with the reason in the note',
+  })
+  reopenDefect(
+    @CurrentCaller() caller: Caller,
+    @Args('id', { type: () => ID }) id: string,
+    @Args('note', { nullable: true }) note?: string,
+  ): Promise<Defect> {
+    return this.defects.reopen(caller.email, id, note)
   }
 
   @RequirePermissions('defects:close')

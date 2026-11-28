@@ -3,8 +3,8 @@
 @import "@fontsource-variable/inter";
 
 /*
- * The design of the seller platform lives in Figma (Lukas/Advanced Fullstack Development.fig, pictures in
- * Lukas/design/). Everything below follows it: the same font, the same tokens, the same sizes.
+ * The design of the seller platform lives in Figma (Advanced Fullstack Development.fig, pictures in
+ * design/). Everything below follows it: the same font, the same tokens, the same sizes.
  *
  *   Figma variable            CSS variable             Light      Dark
  *   semantic/surface/muted    --figma-surface-muted    #f8fafc    #0f172a   (the page)
@@ -111,21 +111,44 @@ body {
 }
 
 /*
+ * A bright brand colour (banana yellow, lime, white) is fine as a button or a dot, but never as TEXT: Nuxt UI paints the
+ * active tab, a link, a menu item and so on with `text-primary`, which is the raw brand colour. Here that text takes the
+ * readable text colour of the brand (lib/brand.ts makes sure it reaches the contrast on the page and on the cards).
+ * Not in a layer on purpose: it has to win from the utilities of Tailwind, which are in a layer.
+ */
+.text-primary,
+.hover\:text-primary:hover,
+.focus-visible\:text-primary:focus-visible,
+.group-hover\:text-primary,
+.data-\[state\=active\]\:text-primary[data-state='active'],
+.data-\[state\=checked\]\:text-primary[data-state='checked'],
+.aria-\[current\=page\]\:text-primary[aria-current='page'] {
+  color: var(--figma-primary-text);
+}
+
+/*
  * The tables of the design: a white card with a thin border and radius 16, a header row of 12 px muted labels,
  * rows of 64 px with a line between them, 24 px at the sides of every cell.
  */
 @layer components {
   .table-card {
-    @apply overflow-x-auto rounded-2xl border border-default bg-default;
+    @apply min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-default bg-default;
   }
   .table-card table {
     @apply w-full text-left text-small;
   }
   .table-card th {
-    @apply border-b border-default px-6 py-4 text-caption font-normal text-muted;
+    @apply whitespace-nowrap border-b border-default px-4 py-4 text-caption font-normal text-muted lg:px-6;
   }
   .table-card td {
-    @apply px-6 py-4 align-middle;
+    @apply px-4 py-4 align-middle lg:px-6;
+  }
+  .table-card td:first-child {
+    @apply wrap-anywhere;
+  }
+  /* Dates, badges and numbers stay on one line; the name may wrap. */
+  .table-card td:not(:first-child) {
+    @apply whitespace-nowrap;
   }
   .table-card tbody tr + tr td {
     @apply border-t border-default;

@@ -1,6 +1,8 @@
 {
   "@@locale": "fr",
   "appTitle": "Delivery robot",
+  "fleetCompany": "Entreprise",
+  "fleetRobot": "Robot",
   "language": "Langue",
   "connectTitle": "Ce téléphone devient un robot de livraison",
   "connectIntro": "Pose le téléphone à plat, écran vers le haut : c'est le robot. Basculer, secouer ou soulever le téléphone devient un incident sur la plateforme.",
@@ -16,12 +18,16 @@
   "robotNameRequired": "Donne un nom au robot.",
   "apiUrlInvalid": "Saisis une adresse complète, p. ex. http://localhost:3000/graphql.",
   "apiKeyRequired": "Saisis la clé API du robot.",
+  "startFleet": "Démarrer toute la flotte",
+  "connecting": "Connexion…",
+  "fleetEmpty": "La flotte ne contient aucun robot.",
+  "fleetPartial": "Certains robots n’ont pas pu être connectés.",
   "start": "Démarrer le robot",
   "stopRobot": "Arrêter le robot",
-  "statusLabel": "{status, select, available{Disponible} toPickup{En route vers le commerce} loading{Attend le chargement au commerce} onRoute{En route vers le client} atDropoff{Chez le client} returning{Retour à la station} charging{En charge} stuck{Bloqué} defect{En panne} alarm{Alarme} offline{Hors ligne} manualOverride{Repris par le technicien} other{{status}}}",
+  "statusLabel": "{status, select, available{Disponible} toPickup{En route vers le commerce} loading{Attend le chargement au commerce} onRoute{En route vers le client} atDropoff{Chez le client} returning{Retour au magasin} charging{En charge} stuck{Bloqué} defect{En panne} alarm{Alarme} offline{Hors ligne} manualOverride{Repris par le technicien} other{{status}}}",
   "whatNow": "Et maintenant ?",
   "unlockByCustomer": "Le client ouvre le compartiment",
-  "statusHint": "{status, select, available{En attente d'une commande. Dans la démo, tu lances un trajet ci-dessous.} toPickup{Le robot roule vers le commerce. « Arrivé » saute le trajet.} loading{Le commerce met la commande dans le compartiment. Appuie ensuite sur le bouton.} onRoute{Le robot roule vers le client.} atDropoff{Le client ouvre le compartiment dans l'appli. Ensuite le couvercle se ferme.} returning{Le robot retourne à la station.} stuck{Il y a un problème. Un technicien le résout : appuie sur Réparé.} defect{Il y a un problème. Un technicien le résout : appuie sur Réparé.} alarm{Il y a un problème. Un technicien le résout : appuie sur Réparé.} manualOverride{Il y a un problème. Un technicien le résout : appuie sur Réparé.} other{}}",
+  "statusHint": "{status, select, available{En attente d'une commande. Dans la démo, tu lances un trajet ci-dessous.} toPickup{Le robot roule vers le commerce. « Arrivé » saute le trajet.} loading{Le commerce met la commande dans le compartiment. Appuie ensuite sur le bouton.} onRoute{Le robot roule vers le client.} atDropoff{Le client ouvre le compartiment dans l'appli. Ensuite le couvercle se ferme.} returning{Le robot retourne au magasin.} charging{Le robot se recharge au magasin.} stuck{Il y a un problème. Un technicien le résout : appuie sur Réparé.} defect{Il y a un problème. Un technicien le résout : appuie sur Réparé.} alarm{Il y a un problème. Un technicien le résout : appuie sur Réparé.} manualOverride{Il y a un problème. Un technicien le résout : appuie sur Réparé.} other{}}",
   "@statusHint": {
     "placeholders": { "status": { "type": "String" } }
   },
@@ -51,10 +57,6 @@
   "weatherFrost": "Gel",
   "kindFood": "Robot alimentaire",
   "kindParcel": "Robot colis",
-  "gps": "GPS",
-  "gpsOff": "Réel",
-  "gpsNoise": "Bruit",
-  "gpsRandom": "Aléatoire",
   "pinLabel": "Code PIN du client",
   "pinOpen": "Ouvrir le compartiment",
   "pinWrong": "Mauvais code PIN, ou trop d'essais.",
@@ -72,7 +74,6 @@
   "@compartmentSize": {
     "placeholders": { "width": { "type": "int" }, "height": { "type": "int" }, "depth": { "type": "int" } }
   },
-  "timeFactor": "Temps",
   "sensors": "Utiliser les capteurs du téléphone",
   "sensorsHint": "Basculer et secouer deviennent de vrais incidents.",
   "sensorsUnavailable": "Cet appareil n'a pas de capteurs de mouvement.",
@@ -83,7 +84,7 @@
   "sendBeep": "Bip",
   "newTrip": "Nouveau trajet",
   "logTitle": "Journal",
-  "logEntry": "{kind, select, tripReceived{Nouveau trajet reçu} arrivedPickup{Arrivé au commerce} arrivedDropoff{Arrivé chez le client} loaded{Chargé dans le compartiment {detail}} delivered{Livré} command{Commande : {detail}} event{Signalé : {detail}} recovered{Rétabli, le robot repart} returnedHome{De retour à la station} apiError{Pas de connexion à la plateforme} apiRestored{Connexion rétablie} pinAccepted{Code PIN accepté} pinRejected{Mauvais code PIN} other{{kind}}}",
+  "logEntry": "{kind, select, tripReceived{Nouveau trajet reçu} arrivedPickup{Arrivé au commerce} arrivedDropoff{Arrivé chez le client} loaded{Chargé dans le compartiment {detail}} delivered{Livré} command{Commande : {detail}} event{Signalé : {detail}} recovered{Rétabli, le robot repart} returnedHome{De retour au magasin} apiError{Pas de connexion à la plateforme} apiRestored{Connexion rétablie} pinAccepted{Code PIN accepté} pinRejected{Mauvais code PIN} hardwareShort{Bouton ESP32 : appui court} hardwareLong{Bouton ESP32 : appui long, le robot est bloqué} other{{kind}}}",
   "apiErrorBanner": "Pas de connexion à la plateforme. Le robot continue d'essayer.",
   "pairTitle": "Associer automatiquement",
   "pairSellerApi": "API vendeur",
@@ -101,5 +102,92 @@
   "pairAdded": "{name} a été ajouté aux robots.",
   "@pairAdded": {
     "placeholders": { "name": { "type": "String" } }
+  },
+  "pairReplaced": "{old} a été remplacé : vous regardez maintenant {name}.",
+  "@pairReplaced": {
+    "placeholders": { "old": { "type": "String" }, "name": { "type": "String" } }
+  },
+  "pickTitle": "Choisis un robot d’une entreprise",
+  "pickCompany": "Entreprise",
+  "pickRobot": "Robot",
+  "pickNoRobots": "Cette entreprise n’a pas encore de robots.",
+  "pickNoCompanies": "Il n’y a pas encore d’entreprises.",
+  "pickRetry": "Réessayer",
+  "pickOnline": "en ligne",
+  "pickOffline": "hors ligne",
+  "pickDefect": "en panne",
+  "defectFromApp": "L'entreprise signale : {summary}",
+  "pickConnecting": "Connexion à {name}…",
+  "@pickConnecting": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "problemTilted": "Le robot est renversé",
+  "problemShaken": "Le robot est secoué",
+  "problemStuck": "Le robot est bloqué",
+  "problemTaken": "La commande a été retirée du robot",
+  "hardwareConnected": "ESP32 connecté",
+  "hardwareVirtual": "ESP32 virtuel",
+  "hardwareSearching": "Recherche de l'ESP32…",
+  "hardwareHint": "L'ESP32 montre ce robot : vert, c'est bon ; rouge, c'est une panne et le buzzer sonne. Le bouton résout une panne, un appui long (1,5 s) en signale une.",
+  "hardwareBluetooth": "ESP32 connecté (Bluetooth)",
+  "hardwarePair": "Connecter un ESP32",
+  "hardwareSheetTitle": "Nœud ESP32",
+  "hardwareRoadBridge": "USB, via le pont sur cet ordinateur",
+  "hardwareRoadBluetooth": "Bluetooth : {name}",
+  "@hardwareRoadBluetooth": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "hardwareRoadVirtual": "Nœud virtuel du pont (aucun ESP32 branché)",
+  "hardwareRoadNone": "Pas encore connecté",
+  "imuTitle": "Capteur de mouvement (MPU-6050)",
+  "imuAcceleration": "Accélération (g)",
+  "imuRotation": "Rotation (°/s)",
+  "imuTemperature": "Température",
+  "imuTilt": "Inclinaison",
+  "imuTiltValue": "{degrees}° par rapport à l'horizontale",
+  "@imuTiltValue": {
+    "placeholders": { "degrees": { "type": "String" } }
+  },
+  "imuNone": "Ce nœud ne signale aucun capteur de mouvement. Branchez un MPU-6050 (voir hardware/README.md).",
+  "imuWaiting": "En attente de la première mesure…",
+  "imuControls": "Le capteur commande le robot",
+  "imuControlsHint": "L'inclinaison bloque le robot ; les chocs, les rotations rapides et le toucher (la puce chauffe) déclenchent l'alarme.",
+  "imuLast": "Dernière alerte : {cause}",
+  "@imuLast": {
+    "placeholders": { "cause": { "type": "String" } }
+  },
+  "imuCauseTilt": "renversé (le robot est bloqué)",
+  "imuCauseShake": "choc (alarme)",
+  "imuCauseSpin": "tourné vite (alarme)",
+  "imuCauseHeat": "touché, la puce a chauffé (alarme)",
+  "hardwareMute": "Couper le buzzer",
+  "hardwareUnmute": "Réactiver le buzzer",
+  "imuZero": "Définir le point zéro",
+  "imuZeroHint": "Posez le nœud à plat et touchez ici : il apprend ainsi ce qu'est l'horizontale.",
+  "imuZeroDone": "Point zéro défini",
+  "bluetoothTitle": "Bluetooth",
+  "bluetoothSearch": "Rechercher à nouveau",
+  "bluetoothSearching": "L'application cherche le nœud ESP32 à proximité…",
+  "bluetoothNone": "Aucun nœud trouvé. Est-il allumé, et le firmware a-t-il le Bluetooth activé (BT_MODE 1) ? L'application recherche à nouveau d'elle-même.",
+  "bluetoothConnected": "Connecté à {name}",
+  "@bluetoothConnected": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "bluetoothIdle": "L'application se connecte d'elle-même en Bluetooth dès que le nœud n'est pas sur le câble.",
+  "bluetoothConnecting": "Connexion à {name}…",
+  "@bluetoothConnecting": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "bluetoothDisconnect": "Couper le Bluetooth et revenir au pont",
+  "bluetoothOff": "Le Bluetooth est désactivé. Activez-le et l'application se connecte d'elle-même.",
+  "bluetoothUnauthorized": "L'application n'a pas le droit d'utiliser le Bluetooth. Donnez l'autorisation dans les paramètres de cet appareil.",
+  "bluetoothUnavailable": "Cet appareil ne peut pas utiliser le Bluetooth ici.",
+  "bluetoothFailed": "La connexion a échoué : {error}",
+  "@bluetoothFailed": {
+    "placeholders": { "error": { "type": "String" } }
+  },
+  "bluetoothLost": "La connexion Bluetooth a été perdue, le pont reprend : {error}",
+  "@bluetoothLost": {
+    "placeholders": { "error": { "type": "String" } }
   }
 }

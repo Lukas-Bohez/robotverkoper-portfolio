@@ -38,29 +38,29 @@ async function logout() {
   <nav
     v-if="auth.user"
     :aria-label="t('bottomNav.label')"
-    class="fixed inset-x-0 bottom-0 z-30 flex h-18 border-t border-default bg-default md:hidden"
+    class="fixed inset-x-0 bottom-0 z-30 flex min-h-18 border-t border-default bg-default pb-[env(safe-area-inset-bottom)] md:hidden"
     data-testid="bottom-nav"
   >
     <RouterLink
       v-for="item in items"
       :key="item.key"
       :to="{ name: item.key }"
-      :class="['flex flex-1 flex-col items-center justify-center gap-1 text-caption', item.active ? 'font-medium text-(--figma-primary-text)' : 'text-muted']"
+      :class="['flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-center text-caption', item.active ? 'font-medium text-(--figma-primary-text)' : 'text-muted']"
       :aria-current="item.active ? 'page' : undefined"
       :data-testid="`bottom-${item.key}`"
     >
       <UIcon :name="item.icon" class="size-6" aria-hidden="true" />
-      <span>{{ item.label }}</span>
+      <span class="max-w-full wrap-anywhere">{{ item.label }}</span>
     </RouterLink>
     <button
       type="button"
-      class="flex flex-1 flex-col items-center justify-center gap-1 text-caption text-muted"
+      class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-center text-caption text-muted"
       :aria-expanded="more"
       data-testid="bottom-more"
       @click="more = !more"
     >
       <UIcon name="i-lucide-menu" class="size-6" aria-hidden="true" />
-      <span>{{ t('bottomNav.more') }}</span>
+      <span class="max-w-full wrap-anywhere">{{ t('bottomNav.more') }}</span>
     </button>
 
     <div

@@ -27,6 +27,58 @@ void main() {
   Map<String, dynamic> sent() =>
       jsonDecode(requests.single.body) as Map<String, dynamic>;
 
+  test('says that the problem is solved by reporting a clean condition', () async {
+    final api = apiAnswering({
+      'data': {'reportCondition': true},
+    });
+    await api.reportRecovered();
+    final body = sent();
+    expect(body['query'], contains('reportCondition'));
+    expect((body['variables'] as Map)['input'], {
+      'tilted': false,
+      'tiltDegrees': null,
+      'errorCode': null,
+      'errorText': null,
+    });
+  });
+
+  test('sends the temperature of the sensor with the cargo, and leaves it out without a sensor', () async {
+    final api = apiAnswering({
+      'data': {'reportCondition': true},
+    });
+    await api.reportCondition(hasCargo: true, compartmentTemp: 24);
+    expect((sent()['variables'] as Map)['input'], {
+      'hasCargo': true,
+      'compartmentTemp': 24,
+    });
+  });
+
+  test('says nothing about the temperature when the robot has no sensor', () async {
+    final api = apiAnswering({
+      'data': {'reportCondition': true},
+    });
+    await api.reportCondition(hasCargo: false);
+    expect((sent()['variables'] as Map)['input'], {'hasCargo': false});
+  });
+
+  test('a platform that does not know the condition is asked once, and a lost connection is tried again', () async {
+    final unknown = apiAnswering({
+      'errors': [
+        {'message': 'Cannot query field "reportCondition"'},
+      ],
+    });
+    await unknown.reportRecovered();
+    await unknown.reportRecovered();
+    expect(requests, hasLength(1));
+
+    final lost = GraphqlRobotApi(
+      endpoint: endpoint,
+      apiKey: 'robot-key',
+      client: MockClient((request) async => throw Exception('no network')),
+    );
+    await expectLater(lost.reportRecovered(), throwsA(isA<RobotApiException>()));
+  });
+
   test('authenticates with the API key of the robot', () async {
     final api = apiAnswering({
       'data': {'reportTelemetry': true},

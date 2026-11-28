@@ -36,7 +36,7 @@ export const useTeamStore = defineStore('team', () => {
   }
 
   /** The log, newest first. Lines older than a year are in cold storage: only with `includeCold`, per `year`. */
-  async function loadAudit(options: { limit?: number; year?: number | null; includeCold?: boolean } = {}): Promise<void> {
+  async function loadAudit(options: { limit?: number; year?: number | null; beforeYear?: number | null; includeCold?: boolean } = {}): Promise<void> {
     const { data } = await apolloClient.query({ query: AUDIT_LOG, variables: { limit: 20, ...options } })
     audit.value = data.auditLog
   }

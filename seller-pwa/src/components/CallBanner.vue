@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { useDefectText } from '@/composables/useDefectText'
 import { useTechnicianCalls } from '@/composables/useRealtime'
 
 /**
@@ -8,6 +9,7 @@ import { useTechnicianCalls } from '@/composables/useRealtime'
  * reaches the technician does not matter to the customer; this is the part that is in the app.
  */
 const { t } = useI18n()
+const defectText = useDefectText()
 const { call, dismiss } = useTechnicianCalls()
 </script>
 
@@ -22,7 +24,7 @@ const { call, dismiss } = useTechnicianCalls()
       {{ call.kind === 'HELP' ? t('call.helpTitle', { who: call.requestedBy }) : t('call.callTitle') }}
     </p>
     <p class="text-small">
-      {{ call.robotName }} · {{ call.companyName }} · {{ call.summary }}
+      {{ call.robotName }} · {{ call.companyName }} · {{ defectText(call) }}
       <strong v-if="call.hasCargo">{{ t('call.cargo') }}</strong>
     </p>
     <div class="flex gap-2">

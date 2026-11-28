@@ -29,9 +29,27 @@ describe('the four languages', () => {
     expect([...enPaths].filter(key => !nlPaths.has(key))).toEqual([])
   })
 
-  it('French and German only hold texts that English has too (a text they miss falls back to English)', () => {
+  it('French and German have exactly the texts of English: nothing falls back on English any more', () => {
+    expect([...enPaths].filter(key => !new Set(paths(fr)).has(key))).toEqual([])
+    expect([...enPaths].filter(key => !new Set(paths(de)).has(key))).toEqual([])
     expect(paths(fr).filter(key => !enPaths.has(key))).toEqual([])
     expect(paths(de).filter(key => !enPaths.has(key))).toEqual([])
+  })
+
+  it('every language keeps every {placeholder} and every plural bar of English', () => {
+    const texts = (value: unknown, prefix = ''): Record<string, string> =>
+      typeof value === 'object' && value !== null
+        ? Object.assign({}, ...Object.entries(value).map(([key, child]) => texts(child, prefix ? `${prefix}.${key}` : key)))
+        : { [prefix]: String(value) }
+    const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
+    const english = texts(en)
+    for (const [name, language] of Object.entries({ nl, fr, de })) {
+      for (const [key, text] of Object.entries(texts(language))) {
+        expect(placeholders(text), `${name} ${key}`).toEqual(placeholders(english[key] ?? ''))
+        expect(text.split('|').length, `${name} ${key}: plural bar`).toBe((english[key] ?? '').split('|').length)
+        expect(text.includes('@'), `${name} ${key}: a bare @ is a link in vue-i18n`).toBe(false)
+      }
+    }
   })
 
   it('every text the code asks for exists (a bare key on a screen is a bug)', () => {

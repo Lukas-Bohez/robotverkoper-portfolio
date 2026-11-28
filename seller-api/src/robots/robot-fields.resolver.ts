@@ -4,7 +4,7 @@ import { RobotModel } from './entities/robot-model.entity.js'
 import { Robot } from './entities/robot.entity.js'
 import { RobotStatus } from './enums/robot-status.enum.js'
 import { qrPayload } from './robot-serial.js'
-import { RobotConditionsLoader, RobotModelsLoader } from './robots.loaders.js'
+import { RobotConditionsLoader, RobotModelsLoader, RobotOpenDefectsLoader } from './robots.loaders.js'
 
 /**
  * The fields of a robot that are worked out when asked. A robot that the robot list built already carries them;
@@ -15,6 +15,7 @@ export class RobotFieldsResolver {
   constructor(
     private readonly models: RobotModelsLoader,
     private readonly conditions: RobotConditionsLoader,
+    private readonly openDefects: RobotOpenDefectsLoader,
   ) {}
 
   @ResolveField(() => RobotModel, { nullable: true })
@@ -31,9 +32,21 @@ export class RobotFieldsResolver {
     return robot.online ? RobotStatus.ONLINE : RobotStatus.OFFLINE
   }
 
-  @ResolveField(() => ID, { nullable: true })
-  openDefectId(@Parent() robot: Robot): string | null {
-    return robot.openDefectId ?? null
+  @ResolveField(() => ID, {
+    nullable: true,
+    description: 'The oldest open defect of the robot (see openDefectIds for all of them)',
+  })
+  async openDefectId(@Parent() robot: Robot): Promise<string | null> {
+    if (robot.openDefectId !== undefined) return robot.openDefectId
+    return (await this.openDefects.load(robot))[0] ?? null
+  }
+
+  @ResolveField(() => [ID], {
+    description:
+      'Every defect of the robot that is not solved yet, the oldest first. The robot is defective as long as there is one: each defect is closed on its own.',
+  })
+  openDefectIds(@Parent() robot: Robot): Promise<string[]> | string[] {
+    return robot.openDefectIds !== undefined ? robot.openDefectIds : this.openDefects.load(robot)
   }
 
   @ResolveField(() => RobotCondition, {
@@ -54,6 +67,6 @@ export class RobotFieldsResolver {
     description: 'The robot is in the warehouse: a technician can put it at a company',
   })
   inStock(@Parent() robot: Robot): boolean {
-    return robot.companyId === null && !robot.deletedAt
+    return robot.companyId === null && robot.platformId === null && !robot.retiredAt && !robot.deletedAt
   }
 }

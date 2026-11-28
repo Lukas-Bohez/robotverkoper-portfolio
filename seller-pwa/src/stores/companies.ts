@@ -8,6 +8,7 @@ import {
   CREATE_COMPANY,
   REMOVE_COMPANY,
   RESTORE_COMPANY,
+  SET_COMPANY_BRAND,
   type CreateCompanyVariables,
 } from '@/graphql/companies.query'
 
@@ -57,5 +58,20 @@ export const useCompaniesStore = defineStore('companies', () => {
     return data.restoreCompany
   }
 
-  return { items, source, load, find, create, remove, restore }
+  /**
+   * The brand colour of a company in its own app (`#rrggbb`), or null for the colours of the design. The list is
+   * updated in place, so the colour shows without asking the API again.
+   */
+  async function setBrandColor(id: string, color: string | null): Promise<Company> {
+    const { data } = await apolloClient.mutate({
+      mutation: SET_COMPANY_BRAND,
+      variables: { id, color },
+    })
+    if (!data) throw new Error('No company came back')
+    const company = data.setCompanyBrandColor
+    items.value = items.value.map(item => (item.id === id ? { ...item, ...company } : item))
+    return company
+  }
+
+  return { items, source, load, find, create, remove, restore, setBrandColor }
 })

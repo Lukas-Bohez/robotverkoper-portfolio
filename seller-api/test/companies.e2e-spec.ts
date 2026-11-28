@@ -15,6 +15,7 @@ import {
   CREATE_COMPANY,
   REMOVE_COMPANY,
   RESTORE_COMPANY,
+  SET_COMPANY_BRAND,
 } from './utils/operations.js'
 import { createRobot, reportDefect } from './utils/helpers.js'
 
@@ -25,6 +26,7 @@ interface CompaniesData {
       id: string
       name: string
       subdomain: string
+      brandColor: string | null
       robotCount: number
       openDefects: number
       deletedAt: string | null
@@ -186,5 +188,38 @@ describe('archiving a company (soft delete)', () => {
     await gql(ctx.app, REMOVE_COMPANY, { id: 'c-demo' })
     const { data } = await gql<{ auditLog: { action: string; actor: string }[] }>(ctx.app, AUDIT)
     expect(data?.auditLog[0]).toMatchObject({ action: 'company.archived', actor: ADMIN })
+  })
+
+  it('sets the brand colour of a company, refuses anything but #rrggbb, and clears it again', async () => {
+    const set = await gql<{ setCompanyBrandColor: { brandColor: string | null } }>(
+      ctx.app,
+      SET_COMPANY_BRAND,
+      { id: 'c-demo', color: '#DB2777' },
+    )
+    // Stored the way the design writes it: lowercase, so two ways of typing the same colour match
+    expect(set.data?.setCompanyBrandColor.brandColor).toBe('#db2777')
+
+    // The copy of the seller API carries it too, so the list can show the colour of each company
+    const list = await gql<CompaniesData>(ctx.app, COMPANIES)
+    expect(list.data?.companies.items.find((company) => company.id === 'c-demo')?.brandColor).toBe(
+      '#db2777',
+    )
+
+    // A colour the platform does not understand is refused here, with a code the screens can translate
+    const wrong = await gql(ctx.app, SET_COMPANY_BRAND, { id: 'c-demo', color: 'rood' })
+    expect(codeOf(wrong)).toBe('BAD_REQUEST')
+    expect(domainCodeOf(wrong)).toBe('invalid_colour')
+
+    // Null (or nothing) clears it: the company gets the default colours of the design again
+    const cleared = await gql<{ setCompanyBrandColor: { brandColor: string | null } }>(
+      ctx.app,
+      SET_COMPANY_BRAND,
+      { id: 'c-demo', color: null },
+    )
+    expect(cleared.data?.setCompanyBrandColor.brandColor).toBeNull()
+
+    // And what happened is in the audit trail, like every other change
+    const { data } = await gql<{ auditLog: { action: string }[] }>(ctx.app, AUDIT)
+    expect(data?.auditLog[0]).toMatchObject({ action: 'company.brand', actor: ADMIN })
   })
 })

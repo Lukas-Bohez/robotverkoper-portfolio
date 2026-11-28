@@ -45,7 +45,7 @@ public class LauncherForm : Form
     readonly TextBox log = new TextBox();
     readonly List<Process> started = new List<Process>();
     readonly object gate = new object();
-    Process stack;       // npm start in Lukas/: platform simulator, seller API and seller PWA
+    Process stack;       // npm start in the root: platform simulator, seller API and seller PWA
     Process simulator;   // bot.exe
     volatile bool closing;
     bool opened;
@@ -62,7 +62,7 @@ public class LauncherForm : Form
     public LauncherForm(string root)
     {
         this.root = root;
-        this.lukas = Path.Combine(root, "Lukas");
+        this.lukas = root; // the parts (seller-api, simulator...) are in the root of the repository
         Text = "Delivery robot: demo";
         ClientSize = new Size(520, 420);
         MinimumSize = new Size(540, 460);
@@ -74,19 +74,25 @@ public class LauncherForm : Form
         headline.Font = new Font("Segoe UI Semibold", 20f);
         headline.Left = 24; headline.Top = 18; headline.Width = 470; headline.Height = 40;
         headline.Text = "Even geduld…";
+        headline.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        headline.AutoEllipsis = true;
         Controls.Add(headline);
 
         hint.ForeColor = Color.DimGray;
         hint.Left = 26; hint.Top = 60; hint.Width = 470; hint.Height = 22;
         hint.Text = "De demo wordt klaargezet. Dit duurt de eerste keer wat langer.";
+        hint.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        hint.AutoEllipsis = true;
         Controls.Add(hint);
 
         bar.Style = ProgressBarStyle.Marquee;
         bar.MarqueeAnimationSpeed = 30;
         bar.Left = 26; bar.Top = 90; bar.Width = 468; bar.Height = 8;
+        bar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         Controls.Add(bar);
 
         string[][] defs = {
+            new[] { "esp32", "ESP32 (firmware zetten)" },
             new[] { "platform", "Platform-simulator" },
             new[] { "api", "Verkopers-API en database" },
             new[] { "web", "Website van de verkoper" },
@@ -98,6 +104,8 @@ public class LauncherForm : Form
             var icon = new Label { Text = "○", Left = 28, Top = y, Width = 24, Height = 24, ForeColor = Color.Gray, Font = new Font("Segoe UI Symbol", 12f) };
             var text = new Label { Text = def[1], Left = 56, Top = y + 1, Width = 440, Height = 24 };
             Controls.Add(icon);
+            text.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            text.AutoEllipsis = true;
             Controls.Add(text);
             steps[def[0]] = new Step { Name = def[1], Icon = icon, Text = text };
             y += 30;
@@ -112,6 +120,7 @@ public class LauncherForm : Form
         openButton.FlatAppearance.BorderSize = 0;
         openButton.Enabled = false;
         openButton.Click += delegate { Open(WebUrl); };
+        openButton.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         Controls.Add(openButton);
 
         accounts.Text = FirebaseConfigured()
@@ -119,6 +128,8 @@ public class LauncherForm : Form
             : "Lokale demo: inloggen met  docent@howest.be  (elk wachtwoord)";
         accounts.ForeColor = Color.DimGray;
         accounts.Left = 26; accounts.Top = y + 70; accounts.Width = 468; accounts.Height = 22;
+        accounts.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        accounts.AutoEllipsis = true;
         Controls.Add(accounts);
 
         stopButton.Text = "Alles stoppen";
@@ -138,6 +149,7 @@ public class LauncherForm : Form
         // The technical log is hidden until you ask for it
         log.Multiline = true;
         log.ReadOnly = true;
+        log.AccessibleName = "Logboek van de demo";
         log.ScrollBars = ScrollBars.Vertical;
         log.Font = new Font("Consolas", 9f);
         log.BackColor = Color.FromArgb(30, 32, 38);
@@ -155,7 +167,7 @@ public class LauncherForm : Form
         FormClosing += OnClosing;
     }
 
-    /// With the Firebase values of Lukas/seller-pwa/.env the real logins are used, else local demo logins
+    /// With the Firebase values of seller-pwa/.env the real logins are used, else local demo logins
     bool FirebaseConfigured()
     {
         try
@@ -241,10 +253,11 @@ public class LauncherForm : Form
         Ui(delegate
         {
             Step step = steps[key];
-            step.Done = state == "ok";
+            // "warn" is done, but not as it should be: the demo goes on (a board that could not be flashed)
+            step.Done = state == "ok" || state == "warn";
             step.Failed = state == "fail";
-            step.Icon.Text = state == "ok" ? "✔" : state == "busy" ? "◔" : state == "fail" ? "✖" : "○";
-            step.Icon.ForeColor = state == "ok" ? Color.SeaGreen : state == "busy" ? Color.DarkOrange : state == "fail" ? Color.Firebrick : Color.Gray;
+            step.Icon.Text = state == "ok" ? "✔" : state == "warn" ? "⚠" : state == "busy" ? "◔" : state == "fail" ? "✖" : "○";
+            step.Icon.ForeColor = state == "ok" ? Color.SeaGreen : state == "busy" || state == "warn" ? Color.DarkOrange : state == "fail" ? Color.Firebrick : Color.Gray;
             step.Text.Text = step.Name + (string.IsNullOrEmpty(detail) ? "" : "   " + detail);
             UpdateHeadline();
         });
@@ -264,20 +277,25 @@ public class LauncherForm : Form
             if (!NodeReady()) return;
             if (!File.Exists(Path.Combine(lukas, "package.json")))
             {
-                Log("De map Lukas ontbreekt of is onvolledig: " + lukas);
-                SetStep("api", "fail", "map Lukas ontbreekt");
+                Log("De map van de repo is onvolledig: " + lukas);
+                SetStep("api", "fail", "repo onvolledig");
                 return;
             }
 
             StopLeftovers();
-            StartSimulatorInBackground();
             if (!EnsurePortFree(SimulatorPort, "platform") || !EnsurePortFree(ApiPort, "api") || !EnsurePortFree(WebPort, "web")) return;
             if (!EnsureDependencies()) return;
+            if (!FlashEsp32()) return;
             StartStack();
+            // The simulator reads and writes thousands of files (and builds itself when it is outdated).
+            // Start it after the stack: at the same time it dragged the API's start out to minutes.
+            StartSimulatorInBackground();
 
-            WaitUrl("platform", SimulatorHealth, 120, "http://localhost:4100");
-            WaitUrl("api", ApiHealth, 120, "http://localhost:4200");
-            WaitUrl("web", WebUrl, 240, "http://localhost:5174");
+            // A cold start compiles the Flutter simulator in the background and starts Node, MongoDB,
+            // the API and Vite; on a laptop that takes a few minutes. Be patient instead of giving up.
+            WaitUrl("platform", SimulatorHealth, 300, "http://localhost:4100");
+            WaitUrl("api", ApiHealth, 300, "http://localhost:4200");
+            WaitUrl("web", WebUrl, 420, "http://localhost:5174");
             if (!opened && steps["web"].Done) { opened = true; Open(WebUrl); }
         }
         catch (Exception e)
@@ -397,12 +415,12 @@ public class LauncherForm : Form
         catch { return ""; }
     }
 
-    // `npm run setup` in Lukas/: installs the packages of the three Node parts when they are missing
+    // `npm run setup` in the root: installs the packages of the three Node parts when they are missing
     // or when a package-lock.json changed since the last start
     bool EnsureDependencies()
     {
         SetStep("api", "busy", "pakketten controleren (de eerste keer enkele minuten)…");
-        Log("> npm run setup  (Lukas)");
+        Log("> npm run setup  (repo)");
         Process install = Spawn("cmd.exe", "/c npm run setup", lukas, "npm");
         install.WaitForExit();
         if (closing) return false;
@@ -414,13 +432,38 @@ public class LauncherForm : Form
         return true;
     }
 
-    // `npm start` in Lukas/: the platform simulator, the seller API (own SQLite database) and the seller PWA
+    // `npm run flash` in the root: puts the firmware (hardware/esp32-node) on the ESP32 every time the demo starts, so that
+    // the board never runs an old program or a foreign one. It has to happen before the bridge starts: the bridge holds the
+    // COM port. Never a reason to stop the demo: without a board or without PlatformIO it is skipped, and when the upload
+    // fails the demo goes on with the firmware that is on the board.
+    bool FlashEsp32()
+    {
+        SetStep("esp32", "busy", "firmware zetten (een halve minuut, de eerste keer langer)…");
+        Log("> npm run flash  (repo)");
+        Process flash = Spawn("cmd.exe", "/c npm run flash", lukas, "esp32");
+        if (!flash.WaitForExit(5 * 60 * 1000))
+        {
+            KillTree(flash);
+            SetStep("esp32", "warn", "flashen duurde te lang, overgeslagen");
+            return !closing;
+        }
+        if (closing) return false;
+        switch (flash.ExitCode)
+        {
+            case 0: SetStep("esp32", "ok", "firmware staat erop"); break;
+            case 3: SetStep("esp32", "ok", "overgeslagen (geen ESP32 of geen PlatformIO, zie het logboek)"); break;
+            default: SetStep("esp32", "warn", "flashen mislukt, de demo gebruikt de firmware die erop staat (zie het logboek)"); break;
+        }
+        return true;
+    }
+
+    // `npm start` in the root: the platform simulator, the seller API (own SQLite database) and the seller PWA
     void StartStack()
     {
         SetStep("platform", "busy", "starten…");
         SetStep("api", "busy", "starten…");
         SetStep("web", "busy", "starten…");
-        Log("> npm start  (Lukas)");
+        Log("> npm start  (repo)");
         stack = Spawn("cmd.exe", "/c npm start", lukas, "dev");
     }
 
@@ -493,7 +536,7 @@ public class LauncherForm : Form
 
     string SimulatorExe()
     {
-        return Path.Combine(root, "Lukas", "simulator", "build", "windows", "x64", "runner", "Release", "bot.exe");
+        return Path.Combine(root, "simulator", "build", "windows", "x64", "runner", "Release", "bot.exe");
     }
 
     string FindFlutter()
@@ -518,7 +561,7 @@ public class LauncherForm : Form
             // bot.exe is only a stub that is not rewritten by a rebuild: the app itself is datapp.so
             string app = Path.Combine(Path.GetDirectoryName(SimulatorExe()), "data", "app.so");
             DateTime built = File.GetLastWriteTimeUtc(File.Exists(app) ? app : SimulatorExe());
-            string lib = Path.Combine(root, "Lukas", "simulator", "lib");
+            string lib = Path.Combine(root, "simulator", "lib");
             foreach (string f in Directory.GetFiles(lib, "*", SearchOption.AllDirectories))
                 if (File.GetLastWriteTimeUtc(f) > built) return true;
             return false;
@@ -533,13 +576,13 @@ public class LauncherForm : Form
     {
         try
         {
-            string cache = Path.Combine(root, "Lukas", "simulator", "build", "windows", "x64", "CMakeCache.txt");
+            string cache = Path.Combine(root, "simulator", "build", "windows", "x64", "CMakeCache.txt");
             if (!File.Exists(cache)) return false;
             const string key = "CMAKE_HOME_DIRECTORY:INTERNAL=";
             string line = File.ReadLines(cache).FirstOrDefault(l => l.StartsWith(key));
             if (line == null) return false;
             string madeFor = Path.GetFullPath(line.Substring(key.Length).Trim());
-            string here = Path.GetFullPath(Path.Combine(root, "Lukas", "simulator", "windows"));
+            string here = Path.GetFullPath(Path.Combine(root, "simulator", "windows"));
             return !string.Equals(madeFor.TrimEnd('\\'), here.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
@@ -554,7 +597,7 @@ public class LauncherForm : Form
                 if (BuildFolderFromOtherPlace())
                 {
                     Log("Simulator: build/windows komt van een andere map (repo verplaatst?), wordt opnieuw gebouwd.");
-                    Directory.Delete(Path.Combine(root, "Lukas", "simulator", "build", "windows"), true);
+                    Directory.Delete(Path.Combine(root, "simulator", "build", "windows"), true);
                 }
                 if (!File.Exists(SimulatorExe()) || SimulatorIsOutdated())
                 {
@@ -562,12 +605,12 @@ public class LauncherForm : Form
                     if (flutter == null)
                     {
                         SetStep("simulator", "fail", "nog niet gebouwd en Flutter niet gevonden");
-                        Log("Simulator: bouw hem eerst met `flutter build windows` in Lukas/simulator (Flutter + Visual Studio nodig).");
+                        Log("Simulator: bouw hem eerst met `flutter build windows` in simulator (Flutter + Visual Studio nodig).");
                         return;
                     }
                     SetStep("simulator", "busy", "bouwen (enkele minuten)…");
-                    Log("> flutter build windows  (Lukas/simulator)");
-                    Process build = Spawn("cmd.exe", "/c \"\"" + flutter + "\" build windows\"", Path.Combine(root, "Lukas", "simulator"), "flutter");
+                    Log("> flutter build windows  (simulator)");
+                    Process build = Spawn("cmd.exe", "/c \"\"" + flutter + "\" build windows\"", Path.Combine(root, "simulator"), "flutter");
                     build.WaitForExit();
                     // The old bot.exe is still there after a failed build: never start it, it shows an old version of the app
                     if (SafeExit(build) != 0 || !File.Exists(SimulatorExe())) { SetStep("simulator", "fail", "bouwen mislukt, zie het logboek"); return; }
@@ -630,7 +673,7 @@ public static class Program
         string root = FindRoot(args);
         if (root == null)
         {
-            MessageBox.Show("De map van de repo is niet gevonden.\n\nZet deze exe in de repo (Lukas\\demo-launcher) of geef de map mee:\nDelivery Robot Demo.exe \"C:\\pad\\naar\\26-ratty-raccoon\"", "Delivery robot: demo");
+            MessageBox.Show("De map van de repo is niet gevonden.\n\nZet deze exe in de repo (demo-launcher) of geef de map mee:\nDelivery Robot Demo.exe \"C:\\pad\\naar\\26-ratty-raccoon\"", "Delivery robot: demo");
             return;
         }
 
@@ -647,7 +690,7 @@ public static class Program
         }
     }
 
-    // The repo root: the folder that holds Lukas\simulator
+    // The repo root: the folder that holds simulator
     static string FindRoot(string[] args)
     {
         var starts = new List<string>();
@@ -661,7 +704,7 @@ public static class Program
                 var dir = new DirectoryInfo(Path.GetFullPath(start));
                 while (dir != null)
                 {
-                    if (Directory.Exists(Path.Combine(dir.FullName, "Lukas", "simulator")))
+                    if (Directory.Exists(Path.Combine(dir.FullName, "simulator")) && Directory.Exists(Path.Combine(dir.FullName, "seller-api")))
                         return dir.FullName;
                     dir = dir.Parent;
                 }

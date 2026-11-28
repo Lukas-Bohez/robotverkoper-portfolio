@@ -24,6 +24,8 @@ export class FakePlatform extends PlatformGateway {
   simulated = new Map<string, { online: boolean; battery: number }>()
   conditions = new Map<string, Omit<PlatformCondition, 'id'>>()
   lastCreateCompany: unknown = null
+  recovered: string[] = []
+  recoveredNext: Record<string, 'RETURN' | 'CONTINUE'> = {}
 
   constructor() {
     super()
@@ -32,12 +34,19 @@ export class FakePlatform extends PlatformGateway {
 
   reset(): void {
     this.companiesList = [
-      { id: 'c-demo', name: 'Demozaak', subdomain: 'demo', createdAt: '2026-09-23T08:00:00.000Z' },
+      {
+        id: 'c-demo',
+        name: 'Demozaak',
+        subdomain: 'demo',
+        createdAt: '2026-09-23T08:00:00.000Z',
+        brandColor: null,
+      },
       {
         id: 'c-gelato',
         name: 'Gelato Bar',
         subdomain: 'gelato',
         createdAt: '2026-10-10T09:30:00.000Z',
+        brandColor: '#db2777',
       },
     ]
     this.roles = new Map()
@@ -76,9 +85,49 @@ export class FakePlatform extends PlatformGateway {
       name: input.name,
       subdomain: input.subdomain,
       createdAt: new Date().toISOString(),
+      brandColor: null,
     }
     this.companiesList.push(company)
     return Promise.resolve(company)
+  }
+
+  updateCompanyBrand(companyId: string, color: string | null): Promise<PlatformCompany> {
+    this.check()
+    const company = this.companiesList.find((item) => item.id === companyId)
+    if (!company) {
+      return Promise.reject(
+        new DomainException(404, 'company_not_found', 'This company does not exist'),
+      )
+    }
+    company.brandColor = color
+    return Promise.resolve({ ...company })
+  }
+
+  reissueRobotKey(robotId: string): Promise<RegisteredRobot> {
+    this.check()
+    const known = this.robots.get(robotId)
+    if (!known || known.retired) {
+      return Promise.reject(
+        new DomainException(404, 'robot_not_found', 'This robot does not exist'),
+      )
+    }
+    const apiKey = `rb_${randomUUID().replaceAll('-', '')}`
+    this.keys.push(apiKey)
+    return Promise.resolve({ id: robotId, apiKey, apiKeyPrefix: apiKey.slice(0, 11) })
+  }
+
+  recoverRobot(robotId: string, next: 'RETURN' | 'CONTINUE'): Promise<void> {
+    this.recovered.push(robotId)
+    this.recoveredNext[robotId] = next
+    const condition = this.conditions.get(robotId)
+    if (condition)
+      this.conditions.set(robotId, {
+        ...condition,
+        tilted: false,
+        errorCode: null,
+        errorText: null,
+      })
+    return Promise.resolve()
   }
 
   private rolesOf(companyId: string): PlatformRole[] {
