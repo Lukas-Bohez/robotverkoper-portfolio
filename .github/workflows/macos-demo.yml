@@ -62,7 +62,7 @@ jobs:
           app="$bundle/simulator/Delivery robot.app"
           test -x "$launcher"
           codesign --verify --deep --strict "$app"
-          lipo -verify_arch "$(uname -m)" "$app/Contents/MacOS/Delivery robot"
+          lipo "$app/Contents/MacOS/Delivery robot" -verify_arch "$(uname -m)"
           command -v lsof >/dev/null
           log="$dest/demo.log"
           export AFSD_DEMO_DATA="$dest/data"
