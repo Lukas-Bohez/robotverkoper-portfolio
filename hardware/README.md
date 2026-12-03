@@ -124,6 +124,8 @@ pio run -d hardware -t upload --upload-port COM3
 pio device monitor -d hardware
 ```
 
+De projectconfiguratie gebruikt Espressif 32 6.13.0 met de Arduino 2.x-BLE-bibliotheek. Die build genereerde op Windows een firmwarebestand van ongeveer 1,16 MB. Geeft de compiler op Windows `CreateProcess: No such file or directory` terwijl hij geïnstalleerd is, gebruik dan een kort pad voor `PLATFORMIO_CORE_DIR`. De include-paden van de ESP32-bibliotheken tellen mee voor de Windows-limiet op de commandolengte.
+
 1. Installeer de **USB-driver** van je bordje als Windows het niet als poort (COMx) ziet: CP210x (Silicon Labs) of CH340.
 2. Arduino IDE → *Boards Manager* → installeer **esp32 by Espressif Systems** (werkt met kern 2.x en 3.x).
 3. Kies het bord **ESP32 Dev Module** en de poort (`Tools → Port`).

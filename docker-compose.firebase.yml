@@ -9,6 +9,7 @@ services:
   seller-api:
     environment:
       AUTH_MODE: firebase
+      NODE_ENV: production
       SEED_DEMO: "false"
       FIREBASE_PROJECT_ID: ${VITE_FIREBASE_projectId:?Fill in VITE_FIREBASE_projectId in seller-pwa/.env}
       SELLER_ADMIN_EMAILS: ${SELLER_ADMIN_EMAILS:?Set SELLER_ADMIN_EMAILS to the e-mail address of the first seller admin}
@@ -17,6 +18,8 @@ services:
     build:
       target: prod
       args:
+        VITE_MODE: production
+        VITE_AUTH_MODE: firebase
         VITE_API_URL: ${VITE_API_URL:-http://localhost:4200}
         VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-${MAPBOX_TOKEN:-}}
         VITE_FIREBASE_apiKey: ${VITE_FIREBASE_apiKey:?}
@@ -25,5 +28,3 @@ services:
         VITE_FIREBASE_storageBucket: ${VITE_FIREBASE_storageBucket:-}
         VITE_FIREBASE_messagingSenderId: ${VITE_FIREBASE_messagingSenderId:-}
         VITE_FIREBASE_appId: ${VITE_FIREBASE_appId:-}
-    ports: !override
-      - "5174:80"

@@ -15,8 +15,7 @@ export class FirebaseService {
   private readonly auth: Auth | null
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
-    if (!config.firebaseProjectId) {
-      // AUTH_MODE=dev: there is no Firebase, only the local demo logins
+    if (config.authMode !== 'firebase' || !config.firebaseProjectId) {
       this.auth = null
       return
     }

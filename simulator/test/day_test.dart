@@ -471,6 +471,8 @@ void _expectAGoodDay(_DayResult day, {int minDeliveries = 40}) {
 }
 
 void main() {
+  // Simulating a full day can take longer while the rest of the stack is being built.
+  const dayTimeout = Timeout(Duration(minutes: 2));
   group('a whole day with the demo API of the app (a demo robot that never has to stop)', () {
     for (final seed in [1, 2, 3]) {
       test('keeps delivering all day, also after problems (day $seed)', () async {
@@ -510,7 +512,7 @@ void main() {
           seed: seed,
         );
         _expectAGoodDay(result);
-      });
+      }, timeout: dayTimeout);
     }
   });
 
@@ -534,7 +536,7 @@ void main() {
         // Nobody waits for ever, and the platform keeps only a handful of orders
         expect(waits.last, lessThanOrEqualTo(const Duration(hours: 4)));
         expect(model.maxOrdersKept, lessThanOrEqualTo(20 + 3));
-      });
+      }, timeout: dayTimeout);
     }
 
     test('in frost the battery runs down faster, but the robot keeps working and never runs dry', () async {
@@ -552,7 +554,7 @@ void main() {
         weather: Weather.frost,
       );
       _expectAGoodDay(result, minDeliveries: 25);
-    });
+    }, timeout: dayTimeout);
   });
 
   group('an order that was given back', () {

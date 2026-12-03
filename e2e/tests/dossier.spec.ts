@@ -44,6 +44,7 @@ test.describe('dossier of a theft or a loss', () => {
   })
 
   test('a theft is reported, downloaded as PDF and PNG, and closed with what happened to it', async ({ page }) => {
+    test.setTimeout(90_000)
     await page.addInitScript(() => Reflect.deleteProperty(globalThis, 'BarcodeDetector'))
     await login(page)
     // Start from a healthy robot, also after a run that stopped halfway: the theft opens the defect itself

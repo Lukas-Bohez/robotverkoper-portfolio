@@ -30,10 +30,11 @@ describe('the four languages', () => {
   })
 
   it('French and German have exactly the texts of English: nothing falls back on English any more', () => {
-    expect([...enPaths].filter(key => !new Set(paths(fr)).has(key))).toEqual([])
-    expect([...enPaths].filter(key => !new Set(paths(de)).has(key))).toEqual([])
-    expect(paths(fr).filter(key => !enPaths.has(key))).toEqual([])
-    expect(paths(de).filter(key => !enPaths.has(key))).toEqual([])
+    for (const language of [fr, de]) {
+      const translated = new Set(paths(language))
+      expect([...enPaths].filter(key => !translated.has(key))).toEqual([])
+      expect([...translated].filter(key => !enPaths.has(key))).toEqual([])
+    }
   })
 
   it('every language keeps every {placeholder} and every plural bar of English', () => {

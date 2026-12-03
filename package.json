@@ -7,6 +7,7 @@
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/setup.mjs && node scripts/dev.mjs",
     "start": "node scripts/dev.mjs",
+    "package:demo": "node demo-launcher/package.mjs",
     "hardware": "npm start --prefix hardware/bridge --",
     "hardware:ports": "npm start --prefix hardware/bridge -- --ports",
     "flash": "npm run flash --prefix hardware/bridge --",

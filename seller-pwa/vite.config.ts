@@ -8,7 +8,10 @@ import { manifest } from './pwa.config.ts'
 import { theme } from './src/theme.ts'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // Demo builds use explicit build settings and never pick up personal Firebase values.
+  envDir: mode === 'demo' ? false : undefined,
+  define: mode === 'demo' ? { 'import.meta.env.VITE_AUTH_MODE': JSON.stringify('dev') } : undefined,
   plugins: [
     vue(),
     // The look of the components follows the Figma design (src/theme.ts)
@@ -34,5 +37,6 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     include: ['src/**/__tests__/**/*.spec.ts'],
+    maxWorkers: 2,
   },
-})
+}))

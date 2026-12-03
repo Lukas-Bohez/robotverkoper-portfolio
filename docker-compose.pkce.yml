@@ -1,0 +1,38 @@
+# Local course demo: real authorization-code login with PKCE and seeded demo accounts.
+services:
+  identity:
+    build: ./identity
+    ports:
+      - "127.0.0.1:8085:8080"
+    volumes:
+      - identity-data:/opt/keycloak/data
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&3; read -r status <&3; [[ \"$$status\" == *' 200 '* ]]"]
+      interval: 5s
+      timeout: 3s
+      start_period: 180s
+      retries: 25
+
+  seller-api:
+    depends_on:
+      identity:
+        condition: service_healthy
+    environment:
+      AUTH_MODE: oidc
+      REQUIRE_VERIFIED_EMAIL: "true"
+      OIDC_ISSUER: http://localhost:8085/realms/ratty-raccoon
+      OIDC_JWKS_URL: http://identity:8080/realms/ratty-raccoon/protocol/openid-connect/certs
+      OIDC_AUDIENCE: seller-api
+      OIDC_CLIENT_ID: seller-pwa
+
+  seller-pwa:
+    build:
+      args:
+        VITE_MODE: production
+        VITE_AUTH_MODE: oidc
+        VITE_KEYCLOAK_URL: http://localhost:8085
+        VITE_KEYCLOAK_REALM: ratty-raccoon
+        VITE_KEYCLOAK_CLIENT_ID: seller-pwa
+
+volumes:
+  identity-data:

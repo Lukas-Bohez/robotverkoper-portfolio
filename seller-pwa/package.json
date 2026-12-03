@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --port 5174",
     "build": "vite build && vue-tsc --noEmit",
+    "build:demo": "vite build --mode demo",
     "preview": "vite preview --port 5174",
     "type-check": "vue-tsc --noEmit",
     "test:unit": "vitest run"
@@ -22,6 +23,7 @@
     "graphql": "^16.14.2",
     "graphql-tag": "^2.12.6",
     "graphql-ws": "^6.2.2",
+    "keycloak-js": "^26.2.5",
     "mapbox-gl": "^3.9.4",
     "pinia": "^4.0.3",
     "tailwindcss": "^4.3.3",

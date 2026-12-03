@@ -1,22 +1,22 @@
 # seller-pwa: de PWA voor de verkopers van de robots
 
-Realtime defectenupdates stoppen de tijdelijke polling zodra de subscription herstelt. De opdrachtcontrole en resterende demonstratiepunten staan in [de controle van 18 november](https://github.com/afsd-mct/26-ratty-raccoon-lukas/blob/develop/docs/controle-opdracht-2026-11-18.md).
+Realtime defectenupdates stoppen de tijdelijke polling zodra de subscription herstelt. De opdrachtcontrole en resterende demonstratiepunten staan in [de controle van 18 november](../docs/controle-opdracht-2026-11-18.md).
 
 De kaart vraagt een publiek Mapbox-token. Zet `VITE_MAPBOX_TOKEN=pk...` in `seller-pwa/.env.local` voor lokaal gebruik en herstart de demo. Voor Docker geef je `VITE_MAPBOX_TOKEN` of `MAPBOX_TOKEN` mee via de Compose-omgeving. Bij de productieversie moet de PWA opnieuw gebouwd worden omdat Vite de configuratie bij het bouwen opneemt. Bij een ontbrekend token of een kaartfout blijft de locatie leesbaar met een uitleg.
 
 De verkopersapp toont op smallere schermen een inklapbaar hoofdmenu. Escape sluit het menu en zet de focus terug op de menuknop. De springlink zet toetsenbordfocus op de inhoud. Dialoogvensters houden Tab bij de zichtbare bediening. Brede tabellen scrollen binnen hun kaart.
 
-De PWA van het project. Ze is voor de mensen die de robots **verkopen**: de robotfabrikant, "superadmin" genoemd in de klantfeedback ([#129](https://github.com/afsd-mct/26-ratty-raccoon/issues/129), zie [`docs/klantfeedback-129.md`](https://github.com/afsd-mct/26-ratty-raccoon-lukas/blob/develop/docs/klantfeedback-129.md)).
+De PWA van het project. Ze is voor de mensen die de robots **verkopen**: de robotfabrikant, "superadmin" genoemd in de klantfeedback ([#129](https://github.com/afsd-mct/26-ratty-raccoon/issues/129), zie [`docs/klantfeedback-129.md`](../docs/klantfeedback-129.md)).
 
 Eigenaar: **Lukas** (zie [`../README.md`](../README.md)). De app staat buiten de npm-workspaces (eigen `package.json` en lockfile) en praat **alleen met de [`seller-api`](../seller-api/)**, niet met de API van het platform. Het ontwerp staat eerst in Figma (pagina's Inspiratie, Components en Design).
 
 ## Wat het doet
 
-- **Inloggen** met e-mail en wachtwoord (Firebase). Geen Google-login: dat vertrouwt de klant niet. Zonder Firebase-waarden: lokale demo-logins in de dev-server.
+- **Inloggen** met e-mail en wachtwoord via Firebase of de [PKCE-demo met Keycloak](../docs/release.md#inloggen-met-pkce). In de lokale demobuild werkt het docentaccount met een demopaswoord.
 - **Bedrijven:** lijst met aantal robots en defecten, nieuw bedrijf maken, en per bedrijf twee knoppen: **Robots openen** en **Rollen openen** (zo is het rollenscherm bereikbaar, zoals in het Figma-ontwerp). Geen personeel, klanten of e-mailadressen in beeld.
 - **Robots per bedrijf:** lijst met een duidelijke statusbadge (online, offline, defect) en batterij, en een robot aanmaken en toekennen. Eén soort etenrobot: geïsoleerd, dus geen warm, koud of neutraal. De **API-sleutel wordt één keer getoond** en gaat vanzelf naar de robot-app die wacht; kopiëren kan ook.
 - **Defecten:** een defect melden, een technieker kiezen of oproepen, een robot **vervangen** (oude robot bevestigen met QR of serienummer, vrije vervanger scannen of kiezen uit voorraad, lading behandelen en nieuwe sleutel ophalen) of het defect sluiten. Dat gebeurt op de **pagina van het defect**; de pagina van een robot is een overzicht met al zijn open defecten. Een robot met meer defecten blijft defect tot het laatste gesloten is: je lost ze één voor één op.
-- **Dossiers van diefstal en verlies** ([#2](https://github.com/afsd-mct/26-ratty-raccoon-lukas/issues/2), [`../docs/klantfeedback-2.md`](https://github.com/afsd-mct/26-ratty-raccoon-lukas/blob/develop/docs/klantfeedback-2.md)): *Diefstal of verlies melden* in het ⋯-menu van een robot maakt een dossier met een nummer (`DOS-2026-0001`): wat is er weg (de robot en de goederen met aantal en waarde), waar, wanneer, het nummer van het proces-verbaal en wat ermee gebeurd is (open, teruggevonden, niet teruggevonden, afgesloten). Het formulier toont de laatst gemelde locatie, tijd en toestand. De melder geeft aan of de positie overeenkomt met het incident. Een bevestigde diefstallocatie krijgt een vaste pin op het dossier. Een diefstal opent zelf een defect, zodat de robot meteen vervangen kan worden. Het dossier is te **downloaden als PDF en als PNG**, voor de verzekering en de politie; de verzekeringsaanvraag zelf zit niet in de PWA.
+- **Dossiers van diefstal en verlies** ([#2](https://github.com/afsd-mct/26-ratty-raccoon-lukas/issues/2), [`../docs/klantfeedback-2.md`](../docs/klantfeedback-2.md)): *Diefstal of verlies melden* in het ⋯-menu van een robot maakt een dossier met een nummer (`DOS-2026-0001`): wat is er weg (de robot en de goederen met aantal en waarde), waar, wanneer, het nummer van het proces-verbaal en wat ermee gebeurd is (open, teruggevonden, niet teruggevonden, afgesloten). Het formulier toont de laatst gemelde locatie, tijd en toestand. De melder geeft aan of de positie overeenkomt met het incident. Een bevestigde diefstallocatie krijgt een vaste pin op het dossier. Een diefstal opent zelf een defect, zodat de robot meteen vervangen kan worden. Het dossier is te **downloaden als PDF en als PNG**, voor de verzekering en de politie; de verzekeringsaanvraag zelf zit niet in de PWA.
 - **Accounts en rollen** van een bedrijf: rollen maken uit blokken permissies. **Bekijken als rol**: zien wat een rol ziet, zonder iets te kunnen wijzigen.
 - **Team:** eigen medewerkers, hun rollen en het logboek. Team, logboek, archief en rollenpresets gebruiken kaarten op smalle schermen. Tik of klik op een e-mailadres om het volledig te zien en te kopiëren. Op een telefoon kies je één rol tegelijk bij Rollen en rechten. Aangevinkte wijzigingen blijven bewaard als je van rol wisselt.
 - Nederlands, Engels, Frans en Duits (één JSON-bestand per taal), mobiel en desktop, donkere modus via de tokens. Installeerbaar als app (PWA), werkt offline als schil.
@@ -43,7 +43,7 @@ npm run dev
 | Map | Inhoud |
 | --- | --- |
 | `src/api/types.ts`, `src/graphql/` | de types (gegenereerd uit het schema van de API, pakket [`../seller-types/`](../seller-types/)) en de GraphQL-documenten per onderwerp |
-| `src/stores/` | Pinia: `auth` (Firebase of lokale login), `me` (rol en rechten), `companies`, `robots`, `defects`, `dossiers`, … |
+| `src/stores/` | Pinia: `auth` (Firebase, OIDC en lokale demo), `me` (rol en rechten), `companies`, `robots`, `defects`, `dossiers`, … |
 | `src/composables/` | `useLoad` en `useAction` (laden, fout, bezig), realtime, taal, `useDossierFiles` (de bestanden van een dossier) |
 | `src/lib/` | hulpfuncties. Het dossier: `paper.ts` (opmaak van een A4-document), `pdf.ts` (PDF 1.4 zonder pakket), `png.ts` (de afbeelding via een canvas), `dossier-document.ts` (wat er in het dossier staat, in de taal van de lezer), `dossier-form.ts`, `download.ts` |
 | `src/router/` | de routes en de bewaker: eerst inloggen, dan de rol, dan het recht van de pagina |

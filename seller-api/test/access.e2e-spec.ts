@@ -98,7 +98,7 @@ describe('who may do what', () => {
   )
 
   it('matches an address in any letter case', async () => {
-    const me = await gql<{ me: { role: { key: string } } }>(ctx.app, ME, {}, 'lukas@example.com')
+    const me = await gql<{ me: { role: { key: string } } }>(ctx.app, ME, {}, 'Lukas@Example.com')
     expect(me.data?.me.role.key).toBe('admin')
   })
 

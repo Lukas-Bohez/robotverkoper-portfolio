@@ -1,23 +1,17 @@
-# The seller PWA, in two flavours (choose with `target`):
-#   dev   Vite dev server with local demo logins, no Firebase and no internet needed (the default of docker-compose.yml)
-#   prod  the built PWA, served by nginx, with Firebase logins (docker-compose.firebase.yml)
+# The seller PWA: the same nginx image serves the local demo or the Firebase build.
 
 FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
-# ── dev: the same thing `npm run dev` does in Lukas/, in a container ─────────────────────
-FROM deps AS dev
-COPY . .
-# The browser (on the host) calls the API on this address
-ENV VITE_API_URL=http://localhost:4200 \
-    VITE_AUTH_MODE=dev
-EXPOSE 5174
-CMD ["npx", "vite", "--host", "0.0.0.0", "--port", "5174"]
-
 # ── build: the Firebase web config is public by design; it comes in as build arguments ──
 FROM deps AS build
+ARG VITE_MODE=production
+ARG VITE_AUTH_MODE=firebase
+ARG VITE_KEYCLOAK_URL
+ARG VITE_KEYCLOAK_REALM
+ARG VITE_KEYCLOAK_CLIENT_ID
 ARG VITE_API_URL=http://localhost:4200
 ARG VITE_MAPBOX_TOKEN
 ARG VITE_FIREBASE_apiKey
@@ -26,7 +20,11 @@ ARG VITE_FIREBASE_projectId
 ARG VITE_FIREBASE_storageBucket
 ARG VITE_FIREBASE_messagingSenderId
 ARG VITE_FIREBASE_appId
-ENV VITE_API_URL=$VITE_API_URL \
+ENV VITE_AUTH_MODE=$VITE_AUTH_MODE \
+    VITE_KEYCLOAK_URL=$VITE_KEYCLOAK_URL \
+    VITE_KEYCLOAK_REALM=$VITE_KEYCLOAK_REALM \
+    VITE_KEYCLOAK_CLIENT_ID=$VITE_KEYCLOAK_CLIENT_ID \
+    VITE_API_URL=$VITE_API_URL \
     VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN \
     VITE_FIREBASE_apiKey=$VITE_FIREBASE_apiKey \
     VITE_FIREBASE_authDomain=$VITE_FIREBASE_authDomain \
@@ -36,7 +34,7 @@ ENV VITE_API_URL=$VITE_API_URL \
     VITE_FIREBASE_appId=$VITE_FIREBASE_appId
 COPY . .
 # The types of the API (../seller-types) are checked in CI (type-check); the image only needs the bundle
-RUN npx vite build
+RUN ./node_modules/.bin/vite build --mode "$VITE_MODE"
 
 # ── prod ──────────────────────────────────────────────────────────────────────────────────
 FROM nginx:1.27-alpine AS prod

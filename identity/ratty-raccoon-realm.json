@@ -1,0 +1,59 @@
+{
+  "realm": "ratty-raccoon",
+  "enabled": true,
+  "loginWithEmailAllowed": true,
+  "registrationAllowed": false,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["nl", "en", "fr", "de"],
+  "defaultLocale": "nl",
+  "clients": [
+    {
+      "clientId": "seller-pwa",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": ["http://localhost:5174/login", "http://localhost:5174/keycloak-sso.html"],
+      "webOrigins": ["http://localhost:5174"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5174/login"
+      },
+      "defaultClientScopes": ["basic", "profile", "email"],
+      "protocolMappers": [
+        {
+          "name": "Seller API audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "seller-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "docent@howest.be",
+      "email": "docent@howest.be",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Beheerder",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "P@ssword123", "temporary": false }]
+    },
+    {
+      "username": "technieker@fabrikant.be",
+      "email": "technieker@fabrikant.be",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Technieker",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "P@ssword123", "temporary": false }]
+    }
+  ]
+}

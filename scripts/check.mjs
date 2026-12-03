@@ -5,6 +5,7 @@
 //   npm run check -- --only=docker-up        build the images, start a clean stack and check its health
 //                                 (not part of the normal run, because it takes minutes and needs Docker running)
 //   npm run check -- --only=demo             the same clean Docker test followed by the browser suite
+//   npm run check -- --only=pkce             real browser login against the local OIDC provider
 //   npm run check -- --only=browser          the browser tests of the demo (Playwright): they need `npm run dev` running
 //   npm run check:quick           type-check, lint and unit tests only (about 1 minute)
 //   npm run check -- --only=pwa,flutter      only these steps
@@ -59,6 +60,7 @@ const demoStart = [
   node('scripts/docker-health.mjs'),
 ]
 const demoCleanup = compose('down', '-v', '--rmi', 'local')
+const composePkce = (...args) => compose('-f', 'docker-compose.yml', '-f', 'docker-compose.pkce.yml', ...args)
 
 /**
  * The steps, in the order they run. `slow` ones are left out by --quick. A step with `unavailable` cannot run on this
@@ -77,11 +79,12 @@ const STEPS = [
   },
   {
     id: 'type-check',
-    title: 'Type-check (platform-simulator, API, PWA, hardware-brug)',
+    title: 'Type-check (platform-simulator, API, PWA, hardware-brug, Playwright)',
     commands: [
       npm('type-check', 'platform-simulator'),
       npm('type-check', 'seller-api'),
       npm('type-check', 'seller-pwa'),
+      npm('type-check', 'e2e'),
       ...(existsSync(join(lukas, 'hardware', 'bridge', 'package.json')) ? [npm('type-check', 'hardware/bridge')] : []),
     ],
   },
@@ -120,8 +123,20 @@ const STEPS = [
     title: 'Docker-demo met verse seeding, health-checks en browsertests',
     optIn: true,
     unavailable: noDocker,
-    commands: [...demoStart, npm('e2e', 'e2e')],
+    commands: [...demoStart, { ...npm('e2e', 'e2e'), extraEnv: { E2E_BUILT_PWA: '1' } }],
     cleanup: [demoCleanup],
+  },
+  {
+    id: 'pkce',
+    title: 'Docker-demo: browserlogin met authorization code en PKCE',
+    optIn: true,
+    unavailable: noDocker,
+    commands: [
+      composePkce('up', '--build', '--wait', '--wait-timeout', '420', '-d'),
+      { ...npm('e2e', 'e2e'), args: ['run', 'e2e', '--silent', '--', 'pkce.spec.ts'], extraEnv: { E2E_PKCE: '1' } },
+    ],
+    diagnostics: [composePkce('logs', '--tail', '35', 'identity', 'seller-api')],
+    cleanup: [composePkce('down', '-v', '--rmi', 'local')],
   },
   {
     id: 'flutter',
@@ -155,9 +170,9 @@ const STEPS = [
 ]
 
 /** Runs one command and collects its output */
-function run({ cmd, args: commandArgs, cwd }) {
+function run({ cmd, args: commandArgs, cwd, extraEnv }) {
   return new Promise((resolve) => {
-    const env = { ...process.env, CI: '1', FORCE_COLOR: '0' }
+    const env = { ...process.env, CI: '1', FORCE_COLOR: '0', ...extraEnv }
     // On Windows npm and flutter are .cmd/.bat files, which need a shell; then a path with a space must be quoted
     const quote = (text) => (/[\s"]/.test(text) ? `"${text.replace(/"/g, '\\"')}"` : text)
     const child = isWindows
@@ -208,6 +223,12 @@ for (const step of chosen) {
       failedCommand = `${command.cmd} ${command.args.join(' ')}  (in ${command.cwd.replace(lukas, '.')})`
       failedOutput = output
       break
+    }
+  }
+  if (failedCommand) {
+    for (const command of step.diagnostics ?? []) {
+      const { output } = await run(command)
+      failedOutput += `\n${output}`
     }
   }
   for (const command of step.cleanup ?? []) {

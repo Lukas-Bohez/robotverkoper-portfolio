@@ -10,10 +10,12 @@ import { i18n } from './i18n'
 import useGraphql from './composables/useGraphql'
 import { useLanguage } from './composables/useLanguage'
 import { applyBrand, applyMode, savedBrand, savedMode } from './lib/brand'
+import { initializeKeycloak } from './lib/keycloak'
 import { registerSW } from 'virtual:pwa-register'
 
 const app = createApp(App)
 const { apolloClient } = useGraphql()
+await initializeKeycloak()
 
 // The composables of vue-apollo (useSubscription) find the client of the seller API here
 app.provide(DefaultApolloClient, apolloClient)

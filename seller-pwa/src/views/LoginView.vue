@@ -4,20 +4,25 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { safeRedirect } from '@/router/guard'
 import { devLoginEnabled, loginErrorKey, useAuthStore } from '@/stores/auth'
+import { keycloakStartupFailed, oidcLoginEnabled } from '@/lib/keycloak'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 
 const state = reactive({ email: '', password: '' })
 const loading = ref(false)
-const error = ref('')
+const error = ref(keycloakStartupFailed ? t('login.errors.network') : '')
 
 async function onSubmit() {
   error.value = ''
   loading.value = true
   try {
+    if (oidcLoginEnabled) {
+      await auth.loginWithOidc(safeRedirect(route.query.redirect), locale.value)
+      return
+    }
     await auth.login(state.email.trim(), state.password)
     await router.push(safeRedirect(route.query.redirect) ?? { name: 'home' })
   } catch (e) {
@@ -38,7 +43,7 @@ async function onSubmit() {
       <p class="text-small text-muted">{{ t('login.intro') }}</p>
     </div>
     <form class="flex flex-col gap-6" @submit.prevent="onSubmit">
-      <UFormField :label="t('login.email')" name="email">
+      <UFormField v-if="!oidcLoginEnabled" :label="t('login.email')" name="email">
         <UInput
           v-model="state.email"
           type="email"
@@ -49,7 +54,7 @@ async function onSubmit() {
           data-testid="login-email"
         />
       </UFormField>
-      <UFormField :label="t('login.password')" name="password">
+      <UFormField v-if="!oidcLoginEnabled" :label="t('login.password')" name="password">
         <UInput
           v-model="state.password"
           type="password"

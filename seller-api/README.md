@@ -3,7 +3,7 @@
 De API achter de [`seller-pwa`](../seller-pwa/). Ze is gebouwd met **NestJS, GraphQL (code first) en MongoDB**, heeft een **eigen database** en praat met het platform van de bedrijven via één kleine poort (zie [`../CONTRACT.md`](../CONTRACT.md)). In de demo is dat platform de [`platform-simulator`](../platform-simulator/).
 
 - NestJS, `@nestjs/graphql` + Apollo, TypeORM (MongoDB), DataLoader, subscriptions (graphql-ws), class-validator, migraties, vitest en supertest. `npm run db:memory` start een MongoDB zonder Docker.
-- Login met Firebase (`jose` controleert de tokens tegen de publieke sleutels van Google) of, alleen buiten productie, lokale demo-logins.
+- Login met Firebase Admin of een OIDC-access token voor de [PKCE-demo](../docs/release.md#inloggen-met-pkce). Voor de lokale demo zonder identiteitsprovider is er `AUTH_MODE=dev`.
 - Alles wat de API bewaart is soft delete: er wordt nergens echt verwijderd (een test bewaakt dat).
 
 ## Starten
@@ -20,7 +20,8 @@ Gemakkelijker: `npm run dev` in de root start deze API samen met de simulator, d
 
 | Instelling | Standaard | Wat |
 | --- | --- | --- |
-| `AUTH_MODE` | `firebase` | `firebase` controleert echte Firebase-logins (vraagt `FIREBASE_PROJECT_ID`, geen service account). `dev` accepteert tokens `dev:<e-mail>` voor een lokale demo en **weigert te starten in productie** |
+| `AUTH_MODE` | `firebase` | `firebase` controleert Firebase-ID-tokens en vraagt `FIREBASE_PROJECT_ID`. `oidc` controleert access tokens. `dev` ondersteunt lokale demo-logins buiten productie |
+| `OIDC_ISSUER`, `OIDC_JWKS_URL`, `OIDC_AUDIENCE`, `OIDC_CLIENT_ID` | | Vereist bij `AUTH_MODE=oidc`. De API controleert de handtekening, uitgever, doelgroep en client van elk token |
 | `SELLER_ADMIN_EMAILS` | | wie beheerder (superadmin) is vanaf het begin, komma's ertussen. In de demo (`npm run dev`, Docker) zijn dat `docent@howest.be` en `lukas@example.com` |
 | `MONGODB_URI` | `mongodb://127.0.0.1:27028/seller` | onze eigen database |
 | `PLATFORM_URL`, `PLATFORM_TOKEN` | `http://127.0.0.1:4100`, `dev-platform-token` | het platform (de simulator) |
@@ -28,7 +29,7 @@ Gemakkelijker: `npm run dev` in de root start deze API samen met de simulator, d
 | `CORS_ORIGINS` | `http://localhost:5174,http://127.0.0.1:5174` | welke websites de API mogen aanroepen |
 | `BIND_HOST` | `127.0.0.1` | enkel deze pc. `0.0.0.0` laat een gsm op het netwerk erbij |
 | `SEED_DEMO` | `false` | vult een lege database met demorobots en defecten (nooit in productie) |
-| `REQUIRE_VERIFIED_EMAIL` | in productie `true` | alleen bevestigde Firebase-adressen |
+| `REQUIRE_VERIFIED_EMAIL` | in Firebase-productie `true` | vereist een bevestigd Firebase-adres. In OIDC-modus is een bevestigd adres altijd verplicht |
 
 ## Wat ze doet
 
@@ -53,7 +54,7 @@ Fouten komen als GraphQL-fout met een stabiele `extensions.domainCode` (bijvoorb
 
 ### Dossiers (diefstal en verlies, [#2](https://github.com/afsd-mct/26-ratty-raccoon-lukas/issues/2))
 
-Een dossier legt vast wat er gestolen of verloren is, voor de verzekering en de politie ([`../docs/klantfeedback-2.md`](https://github.com/afsd-mct/26-ratty-raccoon-lukas/blob/develop/docs/klantfeedback-2.md)).
+Een dossier legt vast wat er gestolen of verloren is, voor de verzekering en de politie ([`../docs/klantfeedback-2.md`](../docs/klantfeedback-2.md)).
 
 - `createDossier(robotId, input)`: soort `THEFT` of `LOSS`, tijdstip, plaats (tekst), omschrijving, goederen (aantal en waarde), nummer van het proces-verbaal. De API legt vast hoe de robot **op dat moment** was (naam, serienummer, model, bedrijf, laatst gehoord, en de **GPS-positie**: wat het platform van de robot hoort, anders de laatste positie die de robot stuurde, anders de plek van zijn defect), zodat het dossier klopt ook als de robot later vervangen of uit dienst gehaald wordt. De melder kan de getoonde GPS-positie bevestigen of aanduiden dat ze afwijkt. Bij een bevestiging controleert de API opnieuw de coördinaten. Zonder goederen worden de goederen genomen die het platform in de robot meldt (anoniem: "Lading aan boord").
 - Bij **diefstal** opent de API een defect met ernst *groot* (of gebruikt het open defect van de robot), zodat de robot vervangen kan worden met de bestaande flow. Een verlies van goederen raakt het defect niet.
@@ -68,7 +69,7 @@ Een dossier legt vast wat er gestolen of verloren is, voor de verzekering en de 
 | Map | Inhoud |
 | --- | --- |
 | `src/main.ts`, `app.module.ts`, `config/` | opstarten, instellingen en wat niet samen mag (bv. dev-logins in productie) |
-| `src/authentication/` | Firebase- of dev-token, de rechten (`permissions.ts`), `@RequirePermissions`, de wachter voor elke operatie |
+| `src/authentication/` | Firebase-, OIDC- en lokale demotokens, de rechten (`permissions.ts`) en de wachter voor elke operatie |
 | `src/companies/`, `robots/`, `defects/`, `dossiers/` | wat er gebeurt: bedrijven, robots, defecten en vervangen, dossiers (`entities/`, `dto/`, `*.service.ts`, `*.resolver.ts`) |
 | `src/roles/`, `role-presets/`, `seller-roles/`, `accounts/` | rollen van bedrijven, presets, rollen en medewerkers van het team |
 | `src/archive/`, `audit/`, `preferences/`, `pairings/` | archief en koude opslag, logboek, voorkeuren, de sleutel van de PWA naar de simulator (enkel in het geheugen) |

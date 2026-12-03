@@ -13,10 +13,28 @@ for (const [name, url] of ASK) {
     const answer = await fetch(url, { signal: AbortSignal.timeout(10_000) })
     console.log(`${answer.ok ? '✔' : '✘'} ${name} ${url} → ${answer.status}`)
     if (!answer.ok) failed = true
+    await answer.body?.cancel()
   } catch (error) {
     console.log(`✘ ${name} ${url} → ${error instanceof Error ? error.message : error}`)
     failed = true
   }
+}
+
+try {
+  const [manifestResponse, worker] = await Promise.all(['manifest.webmanifest', 'sw.js'].map((file) =>
+    fetch(`http://localhost:5174/${file}`, { signal: AbortSignal.timeout(10_000) })))
+  await worker.body?.cancel()
+  const manifest = await manifestResponse.json()
+  const sizes = new Set((manifest.icons ?? []).map((icon) => icon.sizes))
+  const ready = manifestResponse.ok && worker.ok
+    && /javascript/.test(worker.headers.get('content-type') ?? '')
+    && worker.headers.get('cache-control') === 'no-cache'
+    && sizes.has('192x192') && sizes.has('512x512')
+  console.log(`${ready ? '✔' : '✘'} PWA: manifest en service worker`)
+  if (!ready) failed = true
+} catch (error) {
+  console.log(`✘ PWA → ${error instanceof Error ? error.message : error}`)
+  failed = true
 }
 
 try {
@@ -35,4 +53,4 @@ try {
   failed = true
 }
 
-process.exit(failed ? 1 : 0)
+process.exitCode = failed ? 1 : 0

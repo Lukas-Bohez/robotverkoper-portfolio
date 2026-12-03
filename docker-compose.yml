@@ -30,7 +30,7 @@ services:
     environment:
       MAPBOX_TOKEN: ${MAPBOX_TOKEN:-}
     ports:
-      - "4100:4100"
+      - "${DEMO_BIND_HOST:-127.0.0.1}:4100:4100"
     volumes:
       - platform-data:/data
     restart: unless-stopped
@@ -56,19 +56,22 @@ services:
       ROBOT_API_URL: ${ROBOT_API_URL:-http://localhost:4100/graphql}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5174,http://127.0.0.1:5174}
     ports:
-      - "4200:4200"
+      - "${DEMO_BIND_HOST:-127.0.0.1}:4200:4200"
     restart: unless-stopped
 
   seller-pwa:
     build:
       context: ./seller-pwa
-      target: dev
-    environment:
-      VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-${MAPBOX_TOKEN:-}}
+      target: prod
+      args:
+        VITE_MODE: demo
+        VITE_AUTH_MODE: dev
+        VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-${MAPBOX_TOKEN:-}}
     depends_on:
-      - seller-api
+      seller-api:
+        condition: service_healthy
     ports:
-      - "5174:5174"
+      - "${DEMO_BIND_HOST:-127.0.0.1}:5174:80"
     restart: unless-stopped
 
 volumes:

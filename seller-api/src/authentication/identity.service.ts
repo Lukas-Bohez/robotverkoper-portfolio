@@ -2,6 +2,7 @@ import { Inject, Injectable, UnauthorizedException, ForbiddenException } from '@
 import { APP_CONFIG, type AppConfig } from '../config/app-config.js'
 import { DomainException } from '../common/domain-exception.js'
 import { FirebaseService } from './firebase.service.js'
+import { OidcService } from './oidc.service.js'
 
 export interface Identity {
   uid: string
@@ -11,14 +12,14 @@ export interface Identity {
 const DEV_TOKEN = /^dev:([^\s@]+@[^\s@]+\.[^\s@]+)$/
 
 /**
- * Turns the bearer token of a request into an e-mail address: a Firebase ID token, or in AUTH_MODE=dev (a local
- * demo without internet, never in production) a token that looks like `dev:name@example.com`.
+ * Turns the configured provider's bearer token into the account identity used by the role guard.
  */
 @Injectable()
 export class IdentityService {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly firebase: FirebaseService,
+    private readonly oidc: OidcService,
   ) {}
 
   async verify(token: string): Promise<Identity> {
@@ -36,7 +37,9 @@ export class IdentityService {
     }
     let identity
     try {
-      identity = await this.firebase.verifyIdToken(token)
+      identity = this.config.authMode === 'oidc'
+        ? await this.oidc.verifyAccessToken(token)
+        : await this.firebase.verifyIdToken(token)
     } catch {
       throw new UnauthorizedException('The login is not valid or has expired')
     }

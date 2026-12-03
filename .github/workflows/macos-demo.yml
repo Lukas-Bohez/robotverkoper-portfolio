@@ -1,0 +1,100 @@
+name: macOS demo package
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Target architecture
+        type: choice
+        options: [macos-15, macos-15-intel]
+        default: macos-15
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(fromJSON('["verify-macos", "verify-macos-intel"]'), github.event.label.name))
+    runs-on: ${{ inputs.runner || (github.event.label.name == 'verify-macos-intel' && 'macos-15-intel') || 'macos-15' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.23.0'
+      - name: Install Flutter from its verified release archive
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          arch="$(node -p 'process.arch')"
+          curl --fail --silent --show-error --retry 2 \
+            https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json \
+            --output flutter-releases.json
+          archive="$(jq -er --arg arch "$arch" \
+            '.releases[] | select(.channel == "stable" and .version == "3.47.5" and .dart_sdk_arch == $arch) | .archive' \
+            flutter-releases.json)"
+          checksum="$(jq -er --arg archive "$archive" \
+            '.releases[] | select(.archive == $archive) | .sha256' flutter-releases.json)"
+          curl --fail --silent --show-error --retry 2 \
+            "https://storage.googleapis.com/flutter_infra_release/releases/$archive" --output flutter-sdk.zip
+          printf '%s  flutter-sdk.zip\n' "$checksum" | shasum -a 256 -c -
+          unzip -q flutter-sdk.zip
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build demo
+        run: npm run package:demo
+      - name: Start and stop the packaged desktop demo
+        shell: bash
+        run: |
+          arch="$(node -p 'process.arch')"
+          dest="$RUNNER_TEMP/afsd-smoke"
+          archive="Delivery-Robot-Demo-macos-$arch.zip"
+          (cd dist/release && shasum -a 256 -c "$archive.sha256")
+          ditto -x -k "dist/release/$archive" "$dest"
+          bundle="$dest/Delivery Robot Demo"
+          launcher="$bundle/Start Delivery Robot Demo.command"
+          app="$bundle/simulator/Delivery robot.app"
+          test -x "$launcher"
+          codesign --verify --deep --strict "$app"
+          lipo -verify_arch "$(uname -m)" "$app/Contents/MacOS/Delivery robot"
+          command -v lsof >/dev/null
+          log="$dest/demo.log"
+          export AFSD_DEMO_DATA="$dest/data"
+          "$launcher" >"$log" 2>&1 &
+          demo=$!
+          trap 'if [[ -n "$demo" ]]; then kill "$demo" 2>/dev/null || true; wait "$demo" || true; fi; cat "$log"' EXIT
+          for attempt in {1..100}; do
+            grep -q '^DEMO_READY ' "$log" && break
+            kill -0 "$demo"
+            sleep 2
+          done
+          grep -q '^DEMO_READY ' "$log"
+          node scripts/docker-health.mjs
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 2 \
+            http://127.0.0.1:4310/health
+          simulator="$(pgrep -P "$demo" -f 'Delivery robot\.app/Contents/MacOS/Delivery robot$')"
+          sleep 5
+          kill -0 "$simulator"
+          kill "$demo"
+          wait "$demo"
+          demo=""
+          for attempt in {1..20}; do
+            if ! kill -0 "$simulator" 2>/dev/null && ! lsof -nP -iTCP:4100,4200,4310,5174,27028 -sTCP:LISTEN; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'The simulator or a demo port is still active after shutdown.' >&2
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-${{ runner.arch }}
+          path: dist/release/Delivery-Robot-Demo-macos-*
+          if-no-files-found: error
+          retention-days: 7

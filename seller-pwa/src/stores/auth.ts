@@ -8,13 +8,14 @@ import {
   type Auth,
 } from 'firebase/auth'
 import { auth } from '@/lib/firebase'
+import { keycloak, keycloakRedirectUri, keycloakReturnKey, oidcLoginEnabled } from '@/lib/keycloak'
 
 /**
- * Local demo logins: no Firebase, no internet. Only in the Vite dev server (never in a build) and
- * only when `npm run dev` of Lukas/ switched it on because the Firebase values are missing.
- * The seller API only accepts the matching `dev:<email>` tokens when it runs in AUTH_MODE=dev.
+ * The local dev server and the dedicated demo build can use the seller API's demo logins.
+ * The seller API also requires AUTH_MODE=dev and rejects that mode in production.
  */
-export const devLoginEnabled = import.meta.env.DEV && import.meta.env.VITE_AUTH_MODE === 'dev'
+export const devLoginEnabled =
+  (import.meta.env.DEV || import.meta.env.MODE === 'demo') && import.meta.env.VITE_AUTH_MODE === 'dev'
 const DEV_KEY = 'seller-pwa.dev-user'
 
 export interface SessionUser {
@@ -77,7 +78,11 @@ export const useAuthStore = defineStore('auth', () => {
       }
     })
   } else {
-    // No Firebase (or a local demo login), so no session to restore
+    if (keycloak) {
+      const { sub, email } = keycloak.tokenParsed ?? {}
+      user.value = sub ? { uid: sub, email: typeof email === 'string' ? email : null } : null
+      keycloak.onAuthLogout = () => { user.value = null }
+    }
     authReady.value = true
     resolveAuthReady()
   }
@@ -103,6 +108,11 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout() {
+    if (oidcLoginEnabled) {
+      if (keycloak) await keycloak.logout({ redirectUri: keycloakRedirectUri() })
+      user.value = null
+      return
+    }
     if (devLoginEnabled) {
       user.value = null
       try {
@@ -119,8 +129,24 @@ export const useAuthStore = defineStore('auth', () => {
     // Right after a page load Firebase is still restoring the session
     await authReadyPromise
     if (devLoginEnabled) return user.value?.email ? `dev:${user.value.email}` : null
+    if (keycloak?.authenticated) {
+      try {
+        await keycloak.updateToken(30)
+        return keycloak.token ?? null
+      } catch {
+        keycloak.clearToken()
+        return null
+      }
+    }
     return (await auth?.currentUser?.getIdToken()) ?? null
   }
 
-  return { user, email, authReady, waitForAuthReady, login, logout, getIdToken }
+  async function loginWithOidc(redirect: string | null, locale: string) {
+    if (!keycloak) throw new Error('The identity provider is unavailable')
+    if (redirect) sessionStorage.setItem(keycloakReturnKey, redirect)
+    else sessionStorage.removeItem(keycloakReturnKey)
+    await keycloak.login({ redirectUri: keycloakRedirectUri(), locale })
+  }
+
+  return { user, email, authReady, waitForAuthReady, login, loginWithOidc, logout, getIdToken }
 })

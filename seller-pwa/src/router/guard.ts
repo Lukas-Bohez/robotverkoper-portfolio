@@ -2,6 +2,7 @@ import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router'
 import type { Permission } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useMeStore } from '@/stores/me'
+import { oidcLoginEnabled, keycloakReturnKey } from '@/lib/keycloak'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -16,7 +17,7 @@ declare module 'vue-router' {
 
 /** Only follow internal paths after a login, never another site */
 export function safeRedirect(value: unknown): string | null {
-  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : null
+  return typeof value === 'string' && /^\/(?![/\\])/.test(value) ? value : null
 }
 
 /**
@@ -29,7 +30,13 @@ export async function guard(to: RouteLocationNormalized): Promise<true | RouteLo
   await auth.waitForAuthReady()
 
   if (to.meta.guest) {
-    return auth.user ? { name: 'home' } : true
+    if (!auth.user) return true
+    if (oidcLoginEnabled) {
+      const redirect = safeRedirect(sessionStorage.getItem(keycloakReturnKey))
+      sessionStorage.removeItem(keycloakReturnKey)
+      if (redirect && !redirect.startsWith('/login')) return redirect
+    }
+    return { name: 'home' }
   }
 
   if (!auth.user) {

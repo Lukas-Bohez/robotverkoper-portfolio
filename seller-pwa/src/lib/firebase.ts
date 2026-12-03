@@ -13,7 +13,8 @@ const firebaseConfig = {
 const configured = Object.values(firebaseConfig).every(
   (value) => typeof value === 'string' && value.length > 0,
 )
-if (!configured && import.meta.env.VITE_AUTH_MODE !== 'dev') {
+const useFirebase = import.meta.env.VITE_AUTH_MODE !== 'oidc'
+if (!configured && useFirebase && import.meta.env.VITE_AUTH_MODE !== 'dev') {
   console.warn('Firebase is not configured: fill in VITE_FIREBASE_* in seller-pwa/.env')
 }
 
@@ -21,4 +22,4 @@ if (!configured && import.meta.env.VITE_AUTH_MODE !== 'dev') {
  * Null without the Firebase values in .env: getAuth() would throw on the missing key and
  * leave a blank page. The app still renders then, only logging in fails (auth/not-configured).
  */
-export const auth: Auth | null = configured ? getAuth(initializeApp(firebaseConfig)) : null
+export const auth: Auth | null = useFirebase && configured ? getAuth(initializeApp(firebaseConfig)) : null

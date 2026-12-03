@@ -1,4 +1,4 @@
-export type AuthMode = 'firebase' | 'dev'
+export type AuthMode = 'firebase' | 'oidc' | 'dev'
 
 export interface AppConfig {
   /** 127.0.0.1: only this computer. 0.0.0.0 lets a phone on the network or another container reach the API. */
@@ -7,6 +7,7 @@ export interface AppConfig {
   mongodbUri: string
   authMode: AuthMode
   firebaseProjectId: string | null
+  oidc: { issuer: string; jwksUrl: URL; audience: string; clientId: string } | null
   requireVerifiedEmail: boolean
   sellerAdminEmails: string[]
   platformUrl: string
@@ -30,12 +31,24 @@ function list(value: string | undefined): string[] {
     .filter(Boolean)
 }
 
+function oidcConfig(env: NodeJS.ProcessEnv, production: boolean): NonNullable<AppConfig['oidc']> {
+  const { OIDC_ISSUER, OIDC_JWKS_URL, OIDC_AUDIENCE, OIDC_CLIENT_ID } = env
+  if (!OIDC_ISSUER || !OIDC_JWKS_URL || !OIDC_AUDIENCE || !OIDC_CLIENT_ID) {
+    throw new Error('AUTH_MODE=oidc needs OIDC_ISSUER, OIDC_JWKS_URL, OIDC_AUDIENCE and OIDC_CLIENT_ID')
+  }
+  const jwksUrl = new URL(OIDC_JWKS_URL)
+  if ([new URL(OIDC_ISSUER), jwksUrl].some((url) => url.protocol !== 'https:' && (production || url.protocol !== 'http:'))) {
+    throw new Error('OIDC endpoints require HTTPS in production and HTTP(S) elsewhere')
+  }
+  return { issuer: OIDC_ISSUER, jwksUrl, audience: OIDC_AUDIENCE, clientId: OIDC_CLIENT_ID }
+}
+
 /** Reads the settings from the environment and refuses combinations that would be unsafe */
 export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const production = env.NODE_ENV === 'production'
-  const authMode = (env.AUTH_MODE ?? 'firebase') as AuthMode
-  if (authMode !== 'firebase' && authMode !== 'dev') {
-    throw new Error(`AUTH_MODE is "firebase" or "dev", not "${env.AUTH_MODE}"`)
+  const authMode = env.AUTH_MODE ?? 'firebase'
+  if (authMode !== 'firebase' && authMode !== 'oidc' && authMode !== 'dev') {
+    throw new Error(`AUTH_MODE is "firebase", "oidc" or "dev", not "${env.AUTH_MODE}"`)
   }
   if (authMode === 'dev' && production) {
     throw new Error('AUTH_MODE=dev accepts anyone: it never runs in production')
@@ -59,9 +72,9 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mongodbUri: env.MONGODB_URI?.trim() || 'mongodb://127.0.0.1:27028/seller',
     authMode,
     firebaseProjectId,
-    requireVerifiedEmail: env.REQUIRE_VERIFIED_EMAIL
-      ? env.REQUIRE_VERIFIED_EMAIL === 'true'
-      : production,
+    oidc: authMode === 'oidc' ? oidcConfig(env, production) : null,
+    requireVerifiedEmail: authMode === 'oidc'
+      || (env.REQUIRE_VERIFIED_EMAIL ? env.REQUIRE_VERIFIED_EMAIL === 'true' : production),
     sellerAdminEmails: list(env.SELLER_ADMIN_EMAILS).map((email) => email.toLowerCase()),
     platformUrl,
     platformToken: env.PLATFORM_TOKEN ?? 'dev-platform-token',

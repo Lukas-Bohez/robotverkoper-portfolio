@@ -10,7 +10,7 @@ npm run dev            # in de root, in een ander venster: simulator, API, websi
 npm run e2e            # deze tests; Playwright start zelf een browser
 ```
 
-De eerste keer vraagt Playwright zijn eigen browser: `npm --prefix e2e exec playwright install chromium`.
+De eerste keer vraagt Playwright zijn eigen browser: `npm --prefix e2e exec playwright install chromium`. Vanuit de root start `npm run check -- --only=demo --strict` een verse Docker-stack voor de demo- en PWA-tests. `npm run check -- --only=pkce --strict` gebruikt een eigen Docker-stack met Keycloak.
 
 | Bestand | Wat het bewijst |
 | --- | --- |
@@ -18,6 +18,8 @@ De eerste keer vraagt Playwright zijn eigen browser: `npm --prefix e2e exec play
 | `tests/defects.spec.ts` | een robot met een open defect is defect en is weer gezond na het sluiten; **een robot met twee open defecten staat op zijn pagina met allebei, blijft defect als je er één sluit en is pas gezond na het laatste** (de regel van #208 is omgekeerd) |
 | `tests/dossier.spec.ts` | een diefstal melden, het dossier als **PDF en PNG downloaden** (echte bestanden: `%PDF-1.4`, PNG-handtekening, de tekst erin), de status zetten, het dossier uit de lijst afsluiten en het terugvinden met een filter; zonder beschrijving is er geen dossier ([#2](https://github.com/afsd-mct/26-ratty-raccoon-lukas/issues/2)) |
 | `tests/robots.spec.ts` | een robot met een open defect toont dat op zijn pagina en linkt naar het defect; een nieuwe robot krijgt zijn sleutel één keer te zien |
+| `tests/pwa.spec.ts` | het manifest vraagt een zelfstandig venster en de service worker houdt het inlogscherm beschikbaar tijdens een offline herlaadbeurt |
+| `tests/pkce.spec.ts` | Keycloak ontvangt een S256-challenge, de browser wisselt de code in met de passende verifier en de API accepteert het access token |
 
 ## Hoe ze werken
 
