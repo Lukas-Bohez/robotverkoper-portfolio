@@ -12,6 +12,7 @@ Het bestand heeft drie pagina's: **Inspiratie** (waar het ontwerp op leunt), **C
 | --- | --- | --- |
 | **De beheerder** (superadmin) | Vooral op een **computer** (1440 px). Op een telefoon kan hij kijken, maar rechten aanpassen doet hij op een computer | 01 tot 16 |
 | **De technicus** | Op een **telefoon** (390 px), onderweg en bij de robot. Eigen dashboard en een eigen flow | 17 tot 23 |
+| **De beheerder** | Op **computer en telefoon** voor diefstal, verlies en dossieropvolging | 24 tot 31 |
 
 ## De flows
 
@@ -20,6 +21,10 @@ Het bestand heeft drie pagina's: **Inspiratie** (waar het ontwerp op leunt), **C
 ![De flow van de technicus](flow-technicus.png)
 
 ![De flow van de beheerder](flow-beheerder.png)
+
+![Diefstal melden, een dossier opvolgen en een voorraadwissel uitvoeren](flow-diefstal.png)
+
+De [diefstal- en voorraadwisseldemo](../docs/demo-feedback-25-november.md#route-2--diefstal-dossier-en-voorraadwissel) volgt dezelfde stappen. De diefstalkaart toont alleen bevestigde incidentposities. Als Mapbox niet is ingesteld, blijven de incidentlijst, de telling en de links naar de dossiers beschikbaar.
 
 Elk scherm bestaat voor **desktop (1440 px)** of voor **telefoon (390 px)**, naargelang wie het gebruikt. De oude schermen (01 tot 10) bestaan voor allebei. De schermen "Bedrijven" en "Robots" bestaan ook in **donkere modus**. De **taalkiezer** (EN, NL, FR, DE) staat in de header, behalve op het inlogscherm: wie niet ingelogd is, ziet geen menu.
 
@@ -50,6 +55,10 @@ Elk scherm bestaat voor **desktop (1440 px)** of voor **telefoon (390 px)**, naa
 | 21 | Vervangen: nieuwe robot scannen | **QR-code** op de nieuwe robot (serienummer en model) | `ReplaceRobotView.vue` |
 | 22 | Vervangen: wissel bevestigen | Nieuwe robot neemt naam, bedrijf en een nieuwe sleutel over | `ReplaceRobotView.vue` |
 | 23 | Wissel gelukt | Sleutel gestuurd, defect afgesloten | `ReplaceRobotView.vue` |
+| 24, 27 | Dossiers | Open en afgesloten dossiers terugvinden en filteren op status | `DossiersView.vue` |
+| 25, 28 | Diefstal of verlies melden | Incidentplaats en tijd vastleggen, de robotpositie vergelijken en goederen toevoegen | `NewDossierView.vue` |
+| 26, 29 | Dossier | Het incident en de status opvolgen, het gekoppelde defect openen en een PDF of PNG downloaden | `DossierView.vue` |
+| 30, 31 | Diefstalkaart | Bevestigde incidentposities en meldingen binnen ongeveer 300 meter bekijken. Het ontwerp toont de weergave zonder Mapbox-configuratie | `components/TheftLocations.vue` |
 
 ### De popups
 
@@ -111,6 +120,15 @@ Elke popup is een vrij frame met een gedimde pagina erachter, zoals 05 en 10. Op
 <img src="22-vervangen-bevestigen-telefoon.png" width="190" alt="22 Wissel bevestigen">
 <img src="23-wissel-gelukt-telefoon.png" width="190" alt="23 Wissel gelukt">
 </p>
+
+### Diefstal en verlies
+
+| Desktop | Telefoon |
+| --- | --- |
+| ![24 Dossiers](24-dossiers-desktop.png) | <img src="27-dossiers-telefoon.png" width="190" alt="27 Dossiers op telefoon"> |
+| ![25 Diefstal of verlies melden](25-diefstal-melden-desktop.png) | <img src="28-diefstal-melden-telefoon.png" width="190" alt="28 Diefstal of verlies melden op telefoon"> |
+| ![26 Dossier](26-dossier-desktop.png) | <img src="29-dossier-telefoon.png" width="190" alt="29 Dossier op telefoon"> |
+| ![30 Diefstalkaart](30-diefstalkaart-desktop.png) | <img src="31-diefstalkaart-telefoon.png" width="190" alt="31 Diefstalkaart op telefoon"> |
 
 ### Popups
 
