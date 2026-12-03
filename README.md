@@ -146,4 +146,4 @@ De [PKCE-demomodus](docs/release.md#inloggen-met-pkce) gebruikt Keycloak met e-m
 
 ## AI-gebruik
 
-Het vak verplicht het werken met AI. Een commit met AI-hulp (trailer `Co-Authored-By`) blijft het werk van de student die hem maakte: die stuurt de agent, controleert het resultaat en staat ervoor in. De regels voor de agent staan in [`AGENTS.md`](AGENTS.md) (en [`CLAUDE.md`](CLAUDE.md), die ernaar verwijst). Wat niet getest is, staat er eerlijk bij.
+Het vak verplicht het werken met AI. Een commit met AI-hulp (trailer `Co-Authored-By`) blijft het werk van de student die hem maakte: die stuurt de agent, controleert het resultaat en staat ervoor in. De regels voor de agent staan in [`AGENTS.md`](https://github.com/afsd-mct/26-ratty-raccoon-lukas/blob/develop/AGENTS.md) (en [`CLAUDE.md`](https://github.com/afsd-mct/26-ratty-raccoon-lukas/blob/develop/CLAUDE.md), die ernaar verwijst). Wat niet getest is, staat er eerlijk bij.
