@@ -1,0 +1,8 @@
+Wat doe je als een bezorgrobot onderweg uitvalt of verdwijnt? Voor Advanced Full Stack Development aan Howest MCT bouwde ik Ratty Raccoon, een verkopersplatform om zo’n incident op te volgen.
+
+Een beheerder kan diefstal of verlies melden en het dossier als PDF downloaden. Een technieker kan daarna een passende vrije reserverobot uit het magazijn kiezen. Bij een statuswijziging ververst het dossier ook in de sessie van een collega.
+
+Ik werkte de route eerst uit in Figma en bouwde ze daarna met Vue, NestJS, GraphQL en MongoDB. Een Flutter-app simuleert de robot, zodat je de volledige route kunt proberen zonder een echte bezorgrobot.
+
+De broncode, het ontwerp en de demo voor Windows en macOS staan op GitHub.
+https://github.com/Lukas-Bohez/robotverkoper-portfolio/releases/tag/v1.0.0
