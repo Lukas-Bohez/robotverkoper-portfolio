@@ -1,10 +1,11 @@
 // Asks the Docker stack of the project whether it works: the platform simulator and the seller API answer their health check,
 // the API answers a GraphQL query with the demo login, and the website answers. This is what lukas.yml used to do in
 // GitHub Actions; now `npm run check -- --only=docker-up` starts the stack and runs this.
+const pwa = 'http://localhost:5174'
 const ASK = [
   ['platform-simulator', 'http://localhost:4100/health'],
   ['seller-api', 'http://localhost:4200/health'],
-  ['seller-pwa', 'http://localhost:5174/'],
+  ['seller-pwa', `${pwa}/`],
 ]
 
 let failed = false
@@ -21,16 +22,28 @@ for (const [name, url] of ASK) {
 }
 
 try {
-  const [manifestResponse, worker] = await Promise.all(['manifest.webmanifest', 'sw.js'].map((file) =>
-    fetch(`http://localhost:5174/${file}`, { signal: AbortSignal.timeout(10_000) })))
+  const get = (path) => fetch(`${pwa}${path}`, { signal: AbortSignal.timeout(10_000) })
+  const [manifestResponse, worker, deepLink, missing] = await Promise.all([
+    get('/manifest.webmanifest'), get('/sw.js'), get('/dossiers'), get('/release-missing-chunk.js'),
+  ])
   await worker.body?.cancel()
+  await missing.body?.cancel()
   const manifest = await manifestResponse.json()
+  const shell = await deepLink.text()
+  const entry = shell.match(/<script\b[^>]*\bsrc="(\/assets\/[^" ]+\.js)"/)?.[1]
+  const asset = entry ? await get(entry) : undefined
+  await asset?.body?.cancel()
   const sizes = new Set((manifest.icons ?? []).map((icon) => icon.sizes))
-  const ready = manifestResponse.ok && worker.ok
+  const revalidated = [manifestResponse, worker, deepLink].every((response) => response.ok
+    && response.headers.get('cache-control') === 'no-cache'
+    && response.headers.get('x-content-type-options') === 'nosniff')
+  const ready = revalidated
     && /javascript/.test(worker.headers.get('content-type') ?? '')
-    && worker.headers.get('cache-control') === 'no-cache'
+    && /text\/html/.test(deepLink.headers.get('content-type') ?? '')
     && sizes.has('192x192') && sizes.has('512x512')
-  console.log(`${ready ? '✔' : '✘'} PWA: manifest en service worker`)
+    && asset?.ok && /javascript/.test(asset.headers.get('content-type') ?? '')
+    && asset.headers.get('cache-control')?.includes('immutable') && missing.status === 404
+  console.log(`${ready ? '✔' : '✘'} PWA: manifest, service worker, dossierlink en caching van versiegebonden bestanden`)
   if (!ready) failed = true
 } catch (error) {
   console.log(`✘ PWA → ${error instanceof Error ? error.message : error}`)

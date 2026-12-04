@@ -1,7 +1,13 @@
 name: Docker demo and browser tests
 
-# Repository Actions are disabled. This definition has no automatic triggers.
-on: workflow_dispatch
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/README.md'
+      - 'design/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
