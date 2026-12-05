@@ -12,7 +12,7 @@ import { useDossierFiles } from '@/composables/useDossierFiles'
 import { useAction, useLoad } from '@/composables/useLoad'
 import { useDossiersRealtime } from '@/composables/useRealtime'
 import { buildDossierDocument, dossierStatusColor } from '@/lib/dossier-document'
-import { itemsOf, rowsOf, type ItemRow } from '@/lib/dossier-form'
+import { itemsOf, mergeDossierDraft, rowsOf, type DossierDraft, type DraftChoices, type DraftField, type ItemRow } from '@/lib/dossier-form'
 import { isOpenStatus } from '@/lib/status'
 import { useDossiersStore } from '@/stores/dossiers'
 import { useMeStore } from '@/stores/me'
@@ -35,6 +35,8 @@ const notFound = ref(false)
 const form = reactive({ status: 'OPEN' as DossierStatus, outcomeNote: '', place: '', policeReference: '', description: '' })
 const rows = ref<ItemRow[]>([])
 const saved = ref(false)
+const merged = ref(false)
+const choices = ref<DraftChoices>({})
 const edit = useAction()
 const closing = useAction()
 const writing = computed(() => edit.busy.value || closing.busy.value)
@@ -49,6 +51,39 @@ function fieldsOf(from: Dossier) {
     description: from.description,
   }
 }
+
+function draftOf(from: Dossier): DossierDraft {
+  return { ...fieldsOf(from), items: rowsOf(from.items) }
+}
+
+const currentDraft = computed<DossierDraft>(() => ({ ...form, items: rows.value }))
+const latestDraft = computed(() => dossier.value ? draftOf(dossier.value) : null)
+const reconciliation = computed(() => {
+  if (!outdated.value || !editing.value || !latestDraft.value) return null
+  return mergeDossierDraft(draftOf(editing.value), currentDraft.value, latestDraft.value, choices.value)
+})
+const canMerge = computed(() => reconciliation.value !== null
+  && reconciliation.value.conflicts.every(field => choices.value[field]))
+const fieldLabels: Record<DraftField, string> = {
+  status: 'dossier.detail.status',
+  outcomeNote: 'dossier.detail.outcomeNote',
+  place: 'dossier.detail.place',
+  policeReference: 'dossier.detail.policeReference',
+  description: 'dossier.new.description',
+  items: 'dossier.doc.lost',
+}
+
+function displayField(draft: DossierDraft, field: DraftField) {
+  if (field === 'items') {
+    return draft.items.map(row => [row.description, row.quantity, row.value].filter(Boolean).join(' · ')).join('\n')
+      || t('dossier.detail.mergeEmpty')
+  }
+  if (field === 'status') return t(`dossier.status.${draft.status}`)
+  return draft[field] || t('dossier.detail.mergeEmpty')
+}
+
+// Choices apply to the exact version the person compared.
+watch(() => dossier.value?.version, () => { choices.value = {} }, { flush: 'sync' })
 
 const dirty = computed(() => {
   const original = editing.value
@@ -84,6 +119,7 @@ watch(id, () => {
   editing.value = null
   notFound.value = false
   saved.value = false
+  merged.value = false
   edit.error.value = ''
   closing.error.value = ''
   void run()
@@ -102,8 +138,23 @@ function loadLatest() {
   if (!dossier.value) return
   fill(dossier.value)
   saved.value = false
+  merged.value = false
   edit.error.value = ''
   closing.error.value = ''
+}
+
+function mergeDraft() {
+  const latest = dossier.value
+  const resolved = reconciliation.value?.result
+  if (!latest || !resolved || !canMerge.value || writing.value) return
+  const { items, ...fields } = resolved
+  editing.value = latest
+  Object.assign(form, fields)
+  rows.value = items
+  edit.error.value = ''
+  closing.error.value = ''
+  saved.value = false
+  merged.value = true
 }
 
 const doc = computed(() => (dossier.value ? buildDossierDocument(dossier.value, { t, locale: locale.value }) : null))
@@ -149,6 +200,7 @@ async function save() {
     accept(changed)
     if (dossier.value) fill(dossier.value)
     saved.value = true
+    merged.value = false
   } else if (edit.code.value === 'dossier_changed') {
     await refresh()
   }
@@ -269,15 +321,37 @@ const reopen = () => setStatus('OPEN', t('dossier.reopenError'))
           color="warning"
           variant="subtle"
           :title="t('dossier.detail.changedTitle')"
-          :description="t('dossier.detail.changedDescription')"
+          :description="t(reconciliation?.conflicts.length ? 'dossier.detail.mergeChoose' : 'dossier.detail.mergeHint')"
           data-testid="dossier-changed"
-        >
-          <template #actions>
-            <UButton color="warning" variant="outline" :disabled="writing" data-testid="dossier-load-latest" @click="loadLatest">
-              {{ t('dossier.detail.loadLatest') }}
-            </UButton>
-          </template>
-        </UAlert>
+        />
+        <div v-if="reconciliation?.conflicts.length && latestDraft" class="flex flex-col gap-3" data-testid="dossier-conflicting-fields">
+          <fieldset v-for="field in reconciliation.conflicts" :key="field" class="flex min-w-0 flex-col gap-2 rounded-xl border border-default p-3" :data-testid="`dossier-conflict-${field}`">
+            <legend class="px-1 text-small font-medium">{{ t(fieldLabels[field]) }}</legend>
+            <label v-for="source in (['draft', 'latest'] as const)" :key="source" class="flex cursor-pointer items-start gap-2 rounded-xl border border-default p-3 has-checked:border-primary has-checked:bg-primary/10">
+              <input v-model="choices[field]" type="radio" :name="`dossier-version-${field}`" :value="source" class="mt-1 size-4 shrink-0 accent-primary">
+              <span class="min-w-0">
+                <span class="block text-small font-medium">{{ t(source === 'draft' ? 'dossier.detail.mergeMine' : 'dossier.detail.mergeLatest') }}</span>
+                <span class="block wrap-anywhere whitespace-pre-wrap text-small text-muted">{{ displayField(source === 'draft' ? currentDraft : latestDraft, field) }}</span>
+              </span>
+            </label>
+          </fieldset>
+        </div>
+        <div v-if="outdated" class="flex flex-wrap gap-2">
+          <UButton :disabled="writing || !canMerge" data-testid="dossier-merge-draft" @click="mergeDraft">
+            {{ t('dossier.detail.mergeDraft') }}
+          </UButton>
+          <UButton color="neutral" variant="outline" :disabled="writing" data-testid="dossier-load-latest" @click="loadLatest">
+            {{ t('dossier.detail.loadLatest') }}
+          </UButton>
+        </div>
+        <UAlert
+          v-if="merged && !outdated && !saved"
+          color="success"
+          variant="subtle"
+          :title="t('dossier.detail.mergedTitle')"
+          :description="t('dossier.detail.mergedHint')"
+          data-testid="dossier-merged"
+        />
         <form @submit.prevent="save">
           <fieldset class="flex min-w-0 flex-col gap-4" :disabled="edit.busy.value">
             <SelectField v-model="form.status" :label="t('dossier.detail.status')" :options="statuses" data-testid="edit-status" />

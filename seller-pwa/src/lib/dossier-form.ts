@@ -1,4 +1,4 @@
-import type { DossierItem } from '@/api/types'
+import type { DossierItem, DossierStatus } from '@/api/types'
 import type { DossierItemInput } from '@/graphql/dossiers.query'
 
 /** The most lines of lost goods in one dossier (the same number as the API: a list, not an inventory) */
@@ -12,6 +12,42 @@ export interface ItemRow {
 }
 
 export const emptyRow = (): ItemRow => ({ description: '', quantity: '1', value: '' })
+
+export interface DossierDraft {
+  status: DossierStatus
+  outcomeNote: string
+  place: string
+  policeReference: string
+  description: string
+  items: ItemRow[]
+}
+
+const draftFields = ['status', 'outcomeNote', 'place', 'policeReference', 'description', 'items'] as const
+export type DraftField = typeof draftFields[number]
+export type DraftChoices = Partial<Record<DraftField, 'draft' | 'latest'>>
+
+/** Rebase a draft onto the latest version. The goods list is one field, since its rows have no persistent IDs. */
+export function mergeDossierDraft(base: DossierDraft, draft: DossierDraft, latest: DossierDraft, choices: DraftChoices) {
+  const result = { ...latest }
+  const conflicts: DraftField[] = []
+
+  function mergeField<K extends DraftField>(field: K) {
+    const saved = JSON.stringify(base[field])
+    const local = JSON.stringify(draft[field])
+    const remote = JSON.stringify(latest[field])
+    if (local === saved || local === remote) return
+    if (remote === saved) {
+      result[field] = draft[field]
+      return
+    }
+
+    conflicts.push(field)
+    if (choices[field] === 'draft') result[field] = draft[field]
+  }
+
+  draftFields.forEach(mergeField)
+  return { result, conflicts }
+}
 
 /** The lines of a dossier as rows of the form, to change them */
 export function rowsOf(items: readonly DossierItem[]): ItemRow[] {
