@@ -9,7 +9,7 @@ import { DEMO_ROBOT, ensureNoOpenDefect, login, openCompany, pick, robotRow } fr
  */
 
 test.describe('dossier of a theft or a loss', () => {
-  test('dossiers update live without overwriting a draft in another tab', async ({ page, context }) => {
+  test('dossiers merge live changes without overwriting a draft in another tab', async ({ page, context }) => {
     await login(page)
     const colleague = await context.newPage()
     await login(colleague)
@@ -28,17 +28,36 @@ test.describe('dossier of a theft or a loss', () => {
     await expect(colleague.getByTestId('edit-description')).toHaveValue('E2E: goederen opvolgen in twee tabbladen')
 
     await colleague.getByTestId('edit-outcome').fill('Mijn concept')
-    await page.getByTestId('edit-outcome').fill('Opvolging door collega')
+    await page.getByTestId('edit-description').fill('E2E: collega verduidelijkte de omschrijving')
     await page.getByTestId('edit-save').click()
     await expect(page.getByTestId('edit-saved')).toBeVisible()
-    await expect(colleague.getByTestId('dossier-paper')).toContainText('Opvolging door collega')
+    await expect(colleague.getByTestId('dossier-paper')).toContainText('E2E: collega verduidelijkte de omschrijving')
     await expect(colleague.getByTestId('dossier-changed')).toBeVisible()
     await expect(colleague.getByTestId('edit-outcome')).toHaveValue('Mijn concept')
     await expect(colleague.getByTestId('edit-save')).toBeDisabled()
 
-    await colleague.getByTestId('dossier-load-latest').click()
+    await colleague.getByTestId('dossier-merge-draft').click()
     await expect(colleague.getByTestId('dossier-changed')).toBeHidden()
-    await expect(colleague.getByTestId('edit-outcome')).toHaveValue('Opvolging door collega')
+    await expect(colleague.getByTestId('dossier-merged')).toBeVisible()
+    await expect(colleague.getByTestId('edit-description')).toHaveValue('E2E: collega verduidelijkte de omschrijving')
+    await expect(colleague.getByTestId('edit-outcome')).toHaveValue('Mijn concept')
+    await expect(page.getByTestId('edit-outcome')).not.toHaveValue('Mijn concept')
+    await colleague.getByTestId('edit-save').click()
+    await expect(page.getByTestId('edit-outcome')).toHaveValue('Mijn concept')
+
+    await colleague.getByTestId('edit-outcome').fill('Mijn tweede concept')
+    await page.getByTestId('edit-outcome').fill('Collega heeft hetzelfde veld aangepast')
+    await page.getByTestId('edit-save').click()
+    const conflict = colleague.getByTestId('dossier-conflict-outcomeNote')
+    await expect(conflict).toBeVisible()
+    await expect(conflict).toContainText('Mijn tweede concept')
+    await expect(conflict).toContainText('Collega heeft hetzelfde veld aangepast')
+    await expect(colleague.getByTestId('dossier-merge-draft')).toBeDisabled()
+    await conflict.getByRole('radio', { name: /Mijn concept/ }).check()
+    await colleague.getByTestId('dossier-merge-draft').click()
+    await expect(colleague.getByTestId('edit-outcome')).toHaveValue('Mijn tweede concept')
+    await colleague.getByTestId('edit-save').click()
+    await expect(page.getByTestId('edit-outcome')).toHaveValue('Mijn tweede concept')
     await colleague.getByTestId('close-dossier').click()
     await expect(page.getByTestId('dossier-status')).toHaveText('Afgesloten')
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyRow, isoFromLocalInput, itemsOf, localInputValue, parseMoney, rowsOf } from '../dossier-form'
+import { emptyRow, isoFromLocalInput, itemsOf, localInputValue, mergeDossierDraft, parseMoney, rowsOf, type DossierDraft } from '../dossier-form'
 
 describe('parseMoney', () => {
   it.each([
@@ -53,6 +53,38 @@ describe('rowsOf', () => {
       { description: 'Doos', quantity: '1', value: '' },
     ])
     expect(itemsOf(rows)).toEqual(items)
+  })
+})
+
+describe('mergeDossierDraft', () => {
+  const base: DossierDraft = {
+    status: 'OPEN', outcomeNote: '', place: '', policeReference: '', description: 'Original report', items: [],
+  }
+
+  it('keeps disjoint edits from both versions', () => {
+    const draft = { ...base, place: 'Local note' }
+    const latest = { ...base, policeReference: 'PV-42' }
+    expect(mergeDossierDraft(base, draft, latest, {})).toEqual({
+      result: { ...base, place: 'Local note', policeReference: 'PV-42' }, conflicts: [],
+    })
+  })
+
+  it('treats identical edits as already merged', () => {
+    const latest = { ...base, place: 'Same location' }
+    expect(mergeDossierDraft(base, { ...latest }, latest, {})).toEqual({ result: latest, conflicts: [] })
+  })
+
+  it('requires choices for overlapping fields and treats goods as a complete list', () => {
+    const localItems = [{ description: 'Bag', quantity: '2', value: '' }]
+    const remoteItems = [{ description: 'Box', quantity: '1', value: '' }]
+    const draft = { ...base, place: 'Draft', items: localItems }
+    const latest = { ...base, place: 'Server', items: remoteItems }
+    expect(mergeDossierDraft(base, draft, latest, {})).toEqual({
+      result: latest, conflicts: ['place', 'items'],
+    })
+    expect(mergeDossierDraft(base, draft, latest, { place: 'draft', items: 'latest' })).toEqual({
+      result: { ...latest, place: 'Draft' }, conflicts: ['place', 'items'],
+    })
   })
 })
 

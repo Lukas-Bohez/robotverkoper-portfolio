@@ -12,7 +12,7 @@ Het bestand heeft drie pagina's: **Inspiratie** (waar het ontwerp op leunt), **C
 | --- | --- | --- |
 | **De beheerder** (superadmin) | Vooral op een **computer** (1440 px). Op een telefoon kan hij kijken, maar rechten aanpassen doet hij op een computer | 01 tot 16 |
 | **De technicus** | Op een **telefoon** (390 px), onderweg en bij de robot. Eigen dashboard en een eigen flow | 17 tot 23 |
-| **De beheerder** | Op **computer en telefoon** voor diefstal, verlies en dossieropvolging | 24 tot 31 |
+| **De beheerder** | Op **computer en telefoon** voor diefstal, verlies en dossieropvolging | 24 tot 35 |
 
 ## De flows
 
@@ -27,6 +27,17 @@ Het bestand heeft drie pagina's: **Inspiratie** (waar het ontwerp op leunt), **C
 De [diefstal- en voorraadwisseldemo](../docs/demo-feedback-25-november.md#route-2--diefstal-dossier-en-voorraadwissel) volgt dezelfde stappen. De diefstalkaart toont alleen bevestigde incidentposities. Als Mapbox niet is ingesteld, blijven de incidentlijst, de telling en de links naar de dossiers beschikbaar.
 
 Elk scherm bestaat voor **desktop (1440 px)** of voor **telefoon (390 px)**, naargelang wie het gebruikt. De oude schermen (01 tot 10) bestaan voor allebei. De schermen "Bedrijven" en "Robots" bestaan ook in **donkere modus**. De **taalkiezer** (EN, NL, FR, DE) staat in de header, behalve op het inlogscherm: wie niet ingelogd is, ziet geen menu.
+
+### Dossierconcept samenvoegen
+
+Wijzigt een collega een dossier terwijl je typt, dan toont Figma twee paden. Wijzigingen in verschillende velden komen samen in het concept. Bij twee verschillende wijzigingen in hetzelfde veld zie je beide versies en kies je welke je behoudt. Daarna sla je het samengevoegde concept zelf op.
+
+| Wijzigingen in andere velden | Keuze voor hetzelfde veld |
+| --- | --- |
+| [32 · Dossier gewijzigd](32-dossier-andere-velden.png) | [33 · Kies een versie](33-dossier-veldkeuze.png) |
+| [34 · Samengevoegd concept](34-dossier-samengevoegd.png) | [35 · Eigen resultaat behouden](35-dossier-eigen-resultaat.png) |
+
+[Open de browsertest met twee sessies](../e2e/tests/dossier.spec.ts).
 
 ## Schermen
 
@@ -59,6 +70,7 @@ Elk scherm bestaat voor **desktop (1440 px)** of voor **telefoon (390 px)**, naa
 | 25, 28 | Diefstal of verlies melden | Incidentplaats en tijd vastleggen, de robotpositie vergelijken en goederen toevoegen | `NewDossierView.vue` |
 | 26, 29 | Dossier | Het incident en de status opvolgen, het gekoppelde defect openen en een PDF of PNG downloaden | `DossierView.vue` |
 | 30, 31 | Diefstalkaart | Bevestigde incidentposities en meldingen binnen ongeveer 300 meter bekijken. Het ontwerp toont de weergave zonder Mapbox-configuratie | `components/TheftLocations.vue` |
+| 32–35 | Dossierconcept | Wijzigingen combineren, per overlappend veld kiezen en vervolgens opslaan | `DossierView.vue` |
 
 ### De popups
 
