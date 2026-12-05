@@ -24,7 +24,17 @@ test.describe('dossier of a theft or a loss', () => {
     await page.getByTestId('dossier-submit').click()
     await expect(page.getByTestId('dossier-status')).toHaveText('Open')
     const reference = (await page.getByTestId('page-title').textContent())!.trim()
+    let blockDossier = true
+    await colleague.route('**/graphql', route => {
+      const request = route.request()
+      const operation = request.method() === 'POST' ? request.postDataJSON()?.operationName : null
+      return operation === 'DossierOne' && blockDossier ? route.abort('failed') : route.continue()
+    })
     await colleague.getByTestId('dossier-link').filter({ hasText: reference }).click()
+    await expect(colleague.getByTestId('dossier-error')).toBeVisible()
+    blockDossier = false
+    await colleague.getByTestId('retry-dossier').click()
+    await expect(colleague.getByTestId('dossier-error')).toBeHidden()
     await expect(colleague.getByTestId('edit-description')).toHaveValue('E2E: goederen opvolgen in twee tabbladen')
 
     await colleague.getByTestId('edit-outcome').fill('Mijn concept')
@@ -58,8 +68,16 @@ test.describe('dossier of a theft or a loss', () => {
     await expect(colleague.getByTestId('edit-outcome')).toHaveValue('Mijn tweede concept')
     await colleague.getByTestId('edit-save').click()
     await expect(page.getByTestId('edit-outcome')).toHaveValue('Mijn tweede concept')
+    await colleague.getByTestId('edit-outcome').fill('Mijn onopgeslagen afsluitnotitie')
+    await expect(colleague.getByTestId('edit-saved')).toBeHidden()
     await colleague.getByTestId('close-dossier').click()
+    await expect(colleague.getByTestId('dossier-status-saved')).toContainText('Je overige wijzigingen staan nog in je concept.')
     await expect(page.getByTestId('dossier-status')).toHaveText('Afgesloten')
+    await expect(page.getByTestId('edit-outcome')).toHaveValue('Mijn tweede concept')
+    await expect(colleague.getByTestId('edit-outcome')).toHaveValue('Mijn onopgeslagen afsluitnotitie')
+    await colleague.getByTestId('edit-save').click()
+    await expect(colleague.getByTestId('dossier-status-saved')).toBeHidden()
+    await expect(page.getByTestId('edit-outcome')).toHaveValue('Mijn onopgeslagen afsluitnotitie')
   })
 
   test('a theft is reported, downloaded as PDF and PNG, and closed with what happened to it', async ({ page }) => {

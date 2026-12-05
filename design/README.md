@@ -12,7 +12,7 @@ Het bestand heeft drie pagina's: **Inspiratie** (waar het ontwerp op leunt), **C
 | --- | --- | --- |
 | **De beheerder** (superadmin) | Vooral op een **computer** (1440 px). Op een telefoon kan hij kijken, maar rechten aanpassen doet hij op een computer | 01 tot 16 |
 | **De technicus** | Op een **telefoon** (390 px), onderweg en bij de robot. Eigen dashboard en een eigen flow | 17 tot 23 |
-| **De beheerder** | Op **computer en telefoon** voor diefstal, verlies en dossieropvolging | 24 tot 35 |
+| **De beheerder** | Op **computer en telefoon** voor diefstal, verlies en dossieropvolging | 24 tot 37 |
 
 ## De flows
 
@@ -36,6 +36,12 @@ Wijzigt een collega een dossier terwijl je typt, dan toont Figma twee paden. Wij
 | --- | --- |
 | [32 · Dossier gewijzigd](32-dossier-andere-velden.png) | [33 · Kies een versie](33-dossier-veldkeuze.png) |
 | [34 · Samengevoegd concept](34-dossier-samengevoegd.png) | [35 · Eigen resultaat behouden](35-dossier-eigen-resultaat.png) |
+
+Tijdens het openen kan een verbindingsfout optreden. De knop **Opnieuw proberen** heropent hetzelfde dossier. Als je bovenaan de dossierstatus wijzigt, bevestigt de PWA welke actie is opgeslagen. Er verschijnt een extra melding zolang er andere edits in je concept staan.
+
+| Verbindingsfout bij openen | Status opgeslagen met een open concept |
+| --- | --- |
+| [36 · Opnieuw proberen](36-dossier-opnieuw-proberen.png) | [37 · Alleen status opgeslagen](37-dossier-status-opgeslagen.png) |
 
 [Open de browsertest met twee sessies](../e2e/tests/dossier.spec.ts).
 
@@ -71,6 +77,7 @@ Wijzigt een collega een dossier terwijl je typt, dan toont Figma twee paden. Wij
 | 26, 29 | Dossier | Het incident en de status opvolgen, het gekoppelde defect openen en een PDF of PNG downloaden | `DossierView.vue` |
 | 30, 31 | Diefstalkaart | Bevestigde incidentposities en meldingen binnen ongeveer 300 meter bekijken. Het ontwerp toont de weergave zonder Mapbox-configuratie | `components/TheftLocations.vue` |
 | 32–35 | Dossierconcept | Wijzigingen combineren, per overlappend veld kiezen en vervolgens opslaan | `DossierView.vue` |
+| 36, 37 | Dossierherstel en statusfeedback | Opnieuw proberen na een fout en de status apart bevestigen wanneer er nog een concept is | `DossierView.vue` |
 
 ### De popups
 

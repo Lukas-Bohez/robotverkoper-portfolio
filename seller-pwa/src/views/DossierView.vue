@@ -9,10 +9,11 @@ import RobotMap from '@/components/RobotMap.vue'
 import PageTitle from '@/components/PageTitle.vue'
 import SelectField from '@/components/SelectField.vue'
 import { useDossierFiles } from '@/composables/useDossierFiles'
-import { useAction, useLoad } from '@/composables/useLoad'
+import { useAction } from '@/composables/useLoad'
 import { useDossiersRealtime } from '@/composables/useRealtime'
 import { buildDossierDocument, dossierStatusColor } from '@/lib/dossier-document'
 import { itemsOf, mergeDossierDraft, rowsOf, type DossierDraft, type DraftChoices, type DraftField, type ItemRow } from '@/lib/dossier-form'
+import { apiErrorMessage } from '@/lib/errors'
 import { isOpenStatus } from '@/lib/status'
 import { useDossiersStore } from '@/stores/dossiers'
 import { useMeStore } from '@/stores/me'
@@ -31,10 +32,14 @@ const id = computed(() => String(route.params.id ?? ''))
 const dossier = ref<Dossier | null>(null)
 const editing = ref<Dossier | null>(null)
 const notFound = ref(false)
+const loading = ref(true)
+const loadError = ref('')
+let loadRequest = 0
 
 const form = reactive({ status: 'OPEN' as DossierStatus, outcomeNote: '', place: '', policeReference: '', description: '' })
 const rows = ref<ItemRow[]>([])
 const saved = ref(false)
+const savedStatus = ref<DossierStatus | null>(null)
 const merged = ref(false)
 const choices = ref<DraftChoices>({})
 const edit = useAction()
@@ -105,33 +110,38 @@ function accept(latest: Dossier) {
   if (!editing.value || (!dirty.value && !writing.value)) fill(latest)
 }
 
-async function loadDossier() {
+async function refresh(showLoading = false) {
+  const request = ++loadRequest
   const requestedId = id.value
-  const result = await dossiers.find(requestedId)
-  if (requestedId !== id.value) return
-  notFound.value = result === null
-  if (result) accept(result)
+  const current = () => request === loadRequest && requestedId === id.value
+  if (showLoading) loading.value = true
+  try {
+    const result = await dossiers.find(requestedId)
+    if (!current()) return
+    notFound.value = result === null
+    if (result) accept(result)
+    loadError.value = ''
+  } catch (error) {
+    // A background refresh must preserve the open dossier and its draft.
+    if (current() && !dossier.value) loadError.value = apiErrorMessage(error, t('dossier.detail.loadError'))
+  } finally {
+    if (current()) loading.value = false
+  }
 }
 
-const { loading, error, run } = useLoad(loadDossier, () => t('dossier.detail.loadError'))
 watch(id, () => {
   dossier.value = null
   editing.value = null
   notFound.value = false
+  loadError.value = ''
   saved.value = false
+  savedStatus.value = null
   merged.value = false
   edit.error.value = ''
   closing.error.value = ''
-  void run()
+  void refresh(true)
 }, { immediate: true })
 
-async function refresh() {
-  try {
-    await loadDossier()
-  } catch {
-    // Keep the last loaded dossier and the draft visible during a temporary connection failure.
-  }
-}
 useDossiersRealtime(refresh, id)
 
 function loadLatest() {
@@ -182,6 +192,7 @@ async function save() {
   const current = editing.value
   if (!current || writing.value || outdated.value) return
   saved.value = false
+  savedStatus.value = null
   const changed = await edit.run(
     () =>
       dossiers.update(current.id, {
@@ -214,6 +225,7 @@ async function setStatus(status: DossierStatus, failure: string) {
   const current = editing.value
   if (!current || writing.value || outdated.value) return
   saved.value = false
+  savedStatus.value = null
   const changed = await closing.run(() => dossiers.update(current.id, { status, expectedVersion: current.version }), failure)
   if (current.id !== id.value) return
   if (changed) {
@@ -224,7 +236,7 @@ async function setStatus(status: DossierStatus, failure: string) {
     } else if (dossier.value) {
       fill(dossier.value)
     }
-    saved.value = true
+    savedStatus.value = changed.status
   } else if (closing.code.value === 'dossier_changed') {
     await refresh()
   }
@@ -238,7 +250,20 @@ const reopen = () => setStatus('OPEN', t('dossier.reopenError'))
     <USkeleton class="h-10 w-72" />
     <USkeleton class="h-64 w-full rounded-2xl" />
   </div>
-  <UAlert v-else-if="error" color="error" variant="subtle" :title="error" data-testid="dossier-error" />
+  <div v-else-if="loadError" class="flex flex-col gap-3">
+    <RouterLink :to="{ name: 'dossiers' }" class="w-fit text-small text-(--figma-primary-text)">← {{ t('dossier.back') }}</RouterLink>
+    <UAlert
+      color="error"
+      variant="subtle"
+      :title="t('dossier.detail.loadError')"
+      :description="loadError === t('dossier.detail.loadError') ? undefined : loadError"
+      data-testid="dossier-error"
+    >
+      <template #actions>
+        <UButton data-testid="retry-dossier" @click="refresh(true)">{{ t('dossier.detail.retry') }}</UButton>
+      </template>
+    </UAlert>
+  </div>
   <p v-else-if="notFound || !dossier || !doc" data-testid="dossier-not-found">{{ t('dossier.notFound') }}</p>
   <template v-else>
     <RouterLink :to="{ name: 'dossiers' }" class="text-small text-(--figma-primary-text)" data-testid="back">← {{ t('dossier.back') }}</RouterLink>
@@ -287,6 +312,14 @@ const reopen = () => setStatus('OPEN', t('dossier.reopenError'))
     <p class="text-caption text-muted" data-testid="download-hint">{{ t('dossier.detail.downloadHint') }}</p>
     <UAlert v-if="files.error.value" color="error" variant="subtle" :title="files.error.value" data-testid="download-error" />
     <UAlert v-if="closing.error.value" color="error" variant="subtle" :title="closing.error.value" data-testid="close-error" />
+    <UAlert
+      v-if="savedStatus === dossier.status"
+      color="success"
+      variant="subtle"
+      :title="t('dossier.detail.statusSaved')"
+      :description="dirty ? t('dossier.detail.unsavedDraft') : undefined"
+      data-testid="dossier-status-saved"
+    />
 
     <div class="flex flex-wrap gap-3 text-small" data-testid="dossier-links">
       <RouterLink v-if="dossier.defect && isOpenStatus(dossier.defect.status)" :to="{ name: 'defect', params: { id: dossier.defect.id } }" class="text-(--figma-primary-text)" data-testid="link-robot">
@@ -369,7 +402,7 @@ const reopen = () => setStatus('OPEN', t('dossier.reopenError'))
             </UFormField>
             <DossierItemsEditor v-model="rows" :label="t('dossier.doc.lost')" />
             <UAlert v-if="edit.error.value" color="error" variant="subtle" :title="edit.error.value" data-testid="edit-error" />
-            <UAlert v-if="saved && !outdated" color="success" variant="subtle" :title="t('dossier.detail.saved')" data-testid="edit-saved" />
+            <UAlert v-if="saved && !outdated && !dirty" color="success" variant="subtle" :title="t('dossier.detail.saved')" data-testid="edit-saved" />
             <UButton type="submit" class="w-fit justify-center" :loading="edit.busy.value" :disabled="closing.busy.value || outdated" data-testid="edit-save">{{ t('dossier.detail.save') }}</UButton>
           </fieldset>
         </form>
