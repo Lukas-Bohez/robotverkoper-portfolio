@@ -15,7 +15,7 @@ Wat hier staat, en dus ook de enige onderdelen waaraan gewerkt wordt:
 
 Het bestellen en leveren (de order-API, het menu, de klant-PWA, de keuken en de lader) is niet meer van ons: het wordt gesimuleerd door de platform-simulator, zodat de verkopers-kant en de robot er gewoon tegen blijven draaien. De documenten van vóór 28/10/2026 beschrijven soms nog dat werk. Het staat in de git-geschiedenis (tot en met commit `c4010d5`).
 
-[Opleveringsbestanden en flowverdeling](docs/oplevering/README.md)
+[Indienbestanden voor Advanced Full Stack Development](indienen/README.md)
 
 ## Zo lees je dit project, in deze volgorde
 
