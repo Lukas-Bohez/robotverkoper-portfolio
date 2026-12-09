@@ -115,7 +115,7 @@ const chips = computed(() => [
         {{ chip.label }}
       </UButton>
     </div>
-    <YearChips v-model="period" :years="archive.years" />
+    <YearChips v-if="filter === 'resolved'" v-model="period" :years="archive.years" />
   </div>
 
   <div class="grid grid-cols-1 gap-8">

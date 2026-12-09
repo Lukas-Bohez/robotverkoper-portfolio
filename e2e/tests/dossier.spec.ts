@@ -183,8 +183,14 @@ test.describe('dossier of a theft or a loss', () => {
     await expect(page).toHaveURL(/tab=MAP/)
     await page.reload()
     await expect(page.getByTestId('theft-map-location').filter({ hasText: reference })).toBeVisible()
-    await page.getByTestId('theft-map-location').filter({ hasText: reference }).click()
-    await expect(page.getByTestId('theft-map-location').filter({ hasText: reference })).toHaveAttribute('aria-pressed', 'true')
+    const incident = page.getByTestId('theft-map-location').filter({ hasText: reference })
+    await incident.click()
+    await expect(incident).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('dossier-search')).toBeHidden()
+    await incident.locator('..').getByRole('link', { name: 'Dossier openen' }).click()
+    await page.getByTestId('back').click()
+    await expect(page).toHaveURL(/tab=MAP/)
+    await expect(incident).toHaveAttribute('aria-pressed', 'true')
     await page.getByTestId('dossier-filter-not_recovered').click()
 
     // ---- closing it from the list: it leaves this filter and shows up under "Afgesloten"
@@ -200,6 +206,74 @@ test.describe('dossier of a theft or a loss', () => {
 
     // ---- leave the demo as it was: the robot is working again
     await ensureNoOpenDefect(page)
+  })
+
+  test('incident years only narrow closed dossiers and a detail link keeps the selected filters', async ({ page }) => {
+    test.slow()
+    await login(page)
+    const references: string[] = []
+    for (const year of ['2024', '2025']) {
+      await openCompany(page)
+      await pick(page, robotRow(page, DEMO_ROBOT).getByTestId('robot-menu'), 'Diefstal of verlies melden')
+      await page.getByTestId('dossier-kind').selectOption('LOSS')
+      await page.getByTestId('dossier-location-confirmation').selectOption('no')
+      await page.getByTestId('dossier-occurred').fill(`${year}-06-15T12:00`)
+      await page.getByTestId('dossier-description').fill(`E2E: filterbaar incident uit ${year}`)
+      await page.getByTestId('dossier-submit').click()
+      await expect(page.getByTestId('dossier-status')).toHaveText('Open')
+      references.push((await page.getByTestId('page-title').textContent())!.trim())
+    }
+
+    let blockList = true
+    await page.route('**/graphql', route => {
+      const request = route.request()
+      const operation = request.method() === 'POST' ? request.postDataJSON()?.operationName : null
+      return operation === 'Dossiers' && blockList ? route.abort('failed') : route.continue()
+    })
+    await page.goto('/dossiers?tab=OPEN&year=2024')
+    await expect(page.getByTestId('dossiers-error')).toBeVisible()
+    blockList = false
+    await page.getByTestId('dossiers-retry').click()
+    await expect(page.getByTestId('dossiers-error')).toBeHidden()
+
+    const yearSelect = page.getByTestId('dossier-year')
+    const rowFor = (reference: string) => page.getByTestId('dossier-row').filter({ hasText: reference })
+    await expect(yearSelect).toBeHidden()
+    for (const reference of references) await expect(rowFor(reference)).toBeVisible()
+    for (const reference of references) {
+      await pick(page, rowFor(reference).getByTestId('dossier-menu'), 'Dossier afsluiten')
+      await expect(rowFor(reference)).toHaveCount(0)
+    }
+
+    await page.getByTestId('dossier-filter-closed').click()
+    await expect(yearSelect).toHaveValue('2024')
+    const [older, newer] = references
+    await expect(rowFor(older)).toBeVisible()
+    await expect(rowFor(newer)).toHaveCount(0)
+    await yearSelect.selectOption('2025')
+    await expect(rowFor(newer)).toBeVisible()
+    await expect(rowFor(older)).toHaveCount(0)
+
+    const search = page.getByTestId('dossier-search')
+    await search.fill('niet-bestaand-dossier')
+    await expect(page.getByTestId('dossiers-empty')).toHaveText('Geen dossiers gevonden voor deze zoekopdracht.')
+    await page.getByTestId('dossier-clear-search').click()
+    await expect(search).toBeFocused()
+    await expect(rowFor(newer)).toBeVisible()
+    const terms = `démo ${newer.toLowerCase()}`
+    await search.fill(terms)
+    await expect(rowFor(newer)).toBeVisible()
+    await expect(page.getByTestId('dossier-row')).toHaveCount(1)
+    await rowFor(newer).getByTestId('dossier-link').click()
+    await expect(page.getByTestId('dossier-status')).toHaveText('Afgesloten')
+    await page.getByTestId('back').click()
+    await expect(search).toHaveValue(terms)
+    await expect(yearSelect).toHaveValue('2025')
+    await expect(page.getByTestId('dossier-filter-closed')).toHaveAttribute('aria-pressed', 'true')
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByTestId('dossier-card').filter({ hasText: newer })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   })
 
   test('a dossier needs a description before it can be made', async ({ page }) => {

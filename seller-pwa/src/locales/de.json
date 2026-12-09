@@ -1077,11 +1077,17 @@
     "empty": "Es gibt noch keine Akten.",
     "emptyFiltered": "Keine Akten mit diesem Status.",
     "notFound": "Diese Akte gibt es nicht (mehr).",
-    "back": "Alle Akten",
+    "back": "Zurück zu den Akten",
     "footnote": "Einen Versicherungsantrag stellen Sie nicht hier: Diese Akte ist das Dokument, das Sie dem Antrag beilegen.",
     "filters": {
       "label": "Status der Akte",
-      "all": "Alle"
+      "all": "Alle",
+      "searchLabel": "Akten suchen",
+      "search": "Aktennummer, Roboter oder Unternehmen",
+      "clearSearch": "Suche löschen",
+      "noMatches": "Keine Akte entspricht dieser Suche.",
+      "incidentYear": "Jahr des Vorfalls",
+      "allYears": "Alle Jahre"
     },
     "kind": {
       "THEFT": "Diebstahl des Roboters",

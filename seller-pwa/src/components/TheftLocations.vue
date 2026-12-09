@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import type { Dossier } from '@/api/types'
 import RobotMap from '@/components/RobotMap.vue'
 import { formatDateTime } from '@/lib/dossier-document'
 
 const props = defineProps<{ dossiers: Dossier[] }>()
 const { t, locale } = useI18n()
-const selectedId = ref('')
+const route = useRoute()
+const router = useRouter()
+
+function selectIncident(id: string) {
+  void router.replace({ query: { ...route.query, incident: id } })
+}
 const points = computed(() => props.dossiers.flatMap(dossier => {
   const [longitude, latitude] = dossier.location?.geometry?.coordinates ?? []
   if (dossier.kind !== 'THEFT' || dossier.locationConfirmed !== true || longitude === undefined || latitude === undefined ||
@@ -15,7 +21,7 @@ const points = computed(() => props.dossiers.flatMap(dossier => {
   return [{ dossier, point: { longitude, latitude } }]
 }))
 const incidentPoints = computed(() => points.value.map(item => item.point))
-const selected = computed(() => points.value.find(item => item.dossier.id === selectedId.value) ?? points.value[0])
+const selected = computed(() => points.value.find(item => item.dossier.id === route.query.incident) ?? points.value[0])
 const nearbyReports = computed(() => {
   const point = selected.value?.point
   if (!point) return 0
@@ -39,12 +45,12 @@ const nearbyReports = computed(() => {
       </div>
       <ul class="max-h-72 overflow-y-auto divide-y divide-default">
         <li v-for="item in points" :key="item.dossier.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
-          <button type="button" class="min-w-0 text-left focus-visible:outline-primary" :aria-pressed="selected.dossier.id === item.dossier.id" data-testid="theft-map-location" @click="selectedId = item.dossier.id">
+          <button type="button" class="min-w-0 text-left focus-visible:outline-primary" :aria-pressed="selected.dossier.id === item.dossier.id" data-testid="theft-map-location" @click="selectIncident(item.dossier.id)">
             <span class="block font-medium" :class="{ 'text-(--figma-primary-text)': selected.dossier.id === item.dossier.id }">{{ item.dossier.reference }}</span>
             <span class="block break-words text-caption text-muted">{{ item.dossier.place || item.dossier.location?.address || item.dossier.companyName }}</span>
             <span class="block text-caption text-muted">{{ formatDateTime(item.dossier.occurredAt, locale) }}</span>
           </button>
-          <UButton size="xs" variant="outline" :to="{ name: 'dossier', params: { id: item.dossier.id } }">{{ t('dossier.open') }}</UButton>
+          <UButton size="xs" variant="outline" :to="{ name: 'dossier', params: { id: item.dossier.id }, query: { ...route.query, incident: item.dossier.id } }">{{ t('dossier.open') }}</UButton>
         </li>
       </ul>
     </div>

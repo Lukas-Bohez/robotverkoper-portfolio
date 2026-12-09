@@ -983,11 +983,17 @@
     "empty": "There are no dossiers yet.",
     "emptyFiltered": "No dossiers with this status.",
     "notFound": "This dossier does not exist (any more).",
-    "back": "All dossiers",
+    "back": "Back to dossiers",
     "footnote": "You do not ask the insurance for anything here: this dossier is the document you attach to the request.",
     "filters": {
       "label": "Status of the dossier",
-      "all": "All"
+      "all": "All",
+      "searchLabel": "Search dossiers",
+      "search": "Reference, robot or company",
+      "clearSearch": "Clear search",
+      "noMatches": "No dossiers match this search.",
+      "incidentYear": "Incident year",
+      "allYears": "All years"
     },
     "kind": {
       "THEFT": "Theft of the robot",

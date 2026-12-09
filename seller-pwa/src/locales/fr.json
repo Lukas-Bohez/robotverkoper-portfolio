@@ -1077,11 +1077,17 @@
     "empty": "Il n'y a pas encore de dossier.",
     "emptyFiltered": "Aucun dossier avec ce statut.",
     "notFound": "Ce dossier n'existe pas (ou plus).",
-    "back": "Tous les dossiers",
+    "back": "Retour aux dossiers",
     "footnote": "Une demande d'assurance ne se fait pas ici : ce dossier est la pièce que vous y joignez.",
     "filters": {
       "label": "Statut du dossier",
-      "all": "Tous"
+      "all": "Tous",
+      "searchLabel": "Rechercher des dossiers",
+      "search": "Numéro de dossier, robot ou entreprise",
+      "clearSearch": "Effacer la recherche",
+      "noMatches": "Aucun dossier ne correspond à cette recherche.",
+      "incidentYear": "Année de l’incident",
+      "allYears": "Toutes les années"
     },
     "kind": {
       "THEFT": "Vol du robot",

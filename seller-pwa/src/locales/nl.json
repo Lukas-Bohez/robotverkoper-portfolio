@@ -983,11 +983,17 @@
     "empty": "Er zijn nog geen dossiers.",
     "emptyFiltered": "Geen dossiers met deze status.",
     "notFound": "Dit dossier bestaat niet (meer).",
-    "back": "Alle dossiers",
+    "back": "Terug naar dossiers",
     "footnote": "Een verzekeringsaanvraag doe je niet hier: dit dossier is het stuk dat je erbij voegt.",
     "filters": {
       "label": "Status van het dossier",
-      "all": "Alle"
+      "all": "Alle",
+      "searchLabel": "Dossiers zoeken",
+      "search": "Dossiernummer, robot of bedrijf",
+      "clearSearch": "Zoekopdracht wissen",
+      "noMatches": "Geen dossiers gevonden voor deze zoekopdracht.",
+      "incidentYear": "Jaar van het incident",
+      "allYears": "Alle jaren"
     },
     "kind": {
       "THEFT": "Diefstal van de robot",
