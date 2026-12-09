@@ -24,6 +24,10 @@ import { useMeStore } from '@/stores/me'
  */
 const { t, locale } = useI18n()
 const route = useRoute()
+const backToDossiers = computed(() => {
+  const { tab, q, year, incident } = route.query
+  return { name: 'dossiers', query: { tab, q, year, incident } }
+})
 const me = useMeStore()
 const dossiers = useDossiersStore()
 const files = useDossierFiles()
@@ -251,7 +255,7 @@ const reopen = () => setStatus('OPEN', t('dossier.reopenError'))
     <USkeleton class="h-64 w-full rounded-2xl" />
   </div>
   <div v-else-if="loadError" class="flex flex-col gap-3">
-    <RouterLink :to="{ name: 'dossiers' }" class="w-fit text-small text-(--figma-primary-text)">← {{ t('dossier.back') }}</RouterLink>
+    <RouterLink :to="backToDossiers" class="w-fit text-small text-(--figma-primary-text)">← {{ t('dossier.back') }}</RouterLink>
     <UAlert
       color="error"
       variant="subtle"
@@ -266,7 +270,7 @@ const reopen = () => setStatus('OPEN', t('dossier.reopenError'))
   </div>
   <p v-else-if="notFound || !dossier || !doc" data-testid="dossier-not-found">{{ t('dossier.notFound') }}</p>
   <template v-else>
-    <RouterLink :to="{ name: 'dossiers' }" class="text-small text-(--figma-primary-text)" data-testid="back">← {{ t('dossier.back') }}</RouterLink>
+    <RouterLink :to="backToDossiers" class="text-small text-(--figma-primary-text)" data-testid="back">← {{ t('dossier.back') }}</RouterLink>
 
     <PageTitle
       :title="dossier.reference"

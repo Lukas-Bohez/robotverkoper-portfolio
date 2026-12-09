@@ -29,6 +29,19 @@ test.describe('defects', () => {
     await page.goto('/defects')
     await expect(page.getByTestId('defect-row').first()).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(768)
+
+    const years = page.getByTestId('year-chips')
+    await expect(years).toBeHidden()
+    await page.getByTestId('status-enroute').click()
+    await expect(years).toBeHidden()
+    await page.getByTestId('status-resolved').click()
+    await expect(years).toBeVisible()
+    await page.getByTestId('year-cold').click()
+    await page.getByTestId('status-open').click()
+    await expect(years).toBeHidden()
+    await expect(page.getByTestId('defect-row').first()).toBeVisible()
+    await page.getByTestId('status-resolved').click()
+    await expect(page.getByTestId('year-cold')).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('a robot is defective while its defect is open, and healthy again once it is closed', async ({ page }) => {

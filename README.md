@@ -118,7 +118,7 @@ Elke stap draait, ook na een stap die mislukt, zodat één run alles toont wat e
 
 Voor de Docker-demoproef volstaan Docker, Node.js, `npm ci --prefix e2e` en `npm exec --prefix e2e -- playwright install chromium`. Houd poorten 4100, 4200 en 5174 vrij. Het script gebruikt een tijdelijke projectnaam en ruimt alleen de containers, volumes en lokaal gebouwde images van dat project op. De proef heeft geen hardware of Firebase-account nodig.
 
-Per onderdeel: `platform-simulator` 56 tests, `seller-api` 122 unit- en 228 e2e-tests, `seller-pwa` 200 Vitest-tests, de hardwarebrug 79 tests en de Flutter-app 328 tests. De Flutter-suite simuleert onder meer een volledig etmaal met robotstoringen of vorst. Playwright bevat 19 tests voor de gebouwde demo-PWA en één test voor de PKCE-aanmelding. De twee Docker-proeven staan hierboven.
+Per onderdeel: `platform-simulator` 56 tests, `seller-api` 122 unit- en 228 e2e-tests, `seller-pwa` 200 Vitest-tests, de hardwarebrug 79 tests en de Flutter-app 328 tests. De Flutter-suite simuleert onder meer een volledig etmaal met robotstoringen of vorst. Playwright bevat 20 tests voor de gebouwde demo-PWA en één test voor de PKCE-aanmelding. De twee Docker-proeven staan hierboven.
 
 **Niet in de automatische tests:** de USB-upload en het gedrag van de fysieke ESP32 (de firmwarebuild hoort bij de volledige controle), de echte LED, buzzer, knop en sensor, en het zoeken en verbinden over Bluetooth met een echt toestel (met de hand geprobeerd op Windows, `simulator/tool/ble_probe.dart`). Zie [`hardware/README.md`](hardware/README.md#controleren).
 

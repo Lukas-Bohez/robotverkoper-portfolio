@@ -28,6 +28,14 @@ De [diefstal- en voorraadwisseldemo](../docs/demo-feedback-25-november.md#route-
 
 Elk scherm bestaat voor **desktop (1440 px)** of voor **telefoon (390 px)**, naargelang wie het gebruikt. De oude schermen (01 tot 10) bestaan voor allebei. De schermen "Bedrijven" en "Robots" bestaan ook in **donkere modus**. De **taalkiezer** (EN, NL, FR, DE) staat in de header, behalve op het inlogscherm: wie niet ingelogd is, ziet geen menu.
 
+### Filters bij defecten en dossiers
+
+- **Robotdefecten (07).** De statuschips blijven boven de lijst. Bij **Opgelost** staan de jaarchips daarnaast. [Schets van de opgeloste lijst](38-robotdefecten-opgelost.png) Open en Onderweg tonen alle actieve defecten.
+- **Dossiers (24 en 27).** Onder de statuschips komt een zoekveld voor dossiernummer, robot of bedrijf. Bij **Afgesloten** verschijnt een jaarselectie zodra er incidenten uit minstens twee jaren zijn. De diefstalkaart behoudt haar eigen lijst met incidenten. [Schets van de afgesloten lijst](39-dossiers-afgesloten.png)
+- **Dossier openen (26 en 29).** De teruglink gaat naar de eerdere status, zoekopdracht en jaarkeuze. Vanuit de kaart keert de beheerder terug naar het gekozen incident.
+
+De bediening gebruikt de bestaande chips, velden en knoppen. Op telefoonbreedte stapelen het zoekveld en de jaarselectie boven de kaarten.
+
 ### Dossierconcept samenvoegen
 
 Wijzigt een collega een dossier terwijl je typt, dan toont Figma twee paden. Wijzigingen in verschillende velden komen samen in het concept. Bij twee verschillende wijzigingen in hetzelfde veld zie je beide versies en kies je welke je behoudt. Daarna sla je het samengevoegde concept zelf op.

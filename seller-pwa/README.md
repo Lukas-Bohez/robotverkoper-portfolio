@@ -68,7 +68,7 @@ npm run build            # productiebuild + typecheck
 
 - **Bedrijven → Magazijn** registreert een gebouwde robot en toont het QR-label. Een gebruiker met leesrechten ziet de voorraad. Voor registratie is het aparte recht `robots:stock` nodig. De beheerder kan het via rollen toekennen.
 - Bij een lopend diefstaldossier kan de technieker de oude robot identificeren aan de hand van het dossier en rechtstreeks naar de voorraadselectie. Een lege voorraad kan worden vernieuwd nadat een bevoegde collega ze aanvult.
-- **Dossiers → Diefstalkaart** toont bevestigde locaties met datum en dossierlink. Dossiers, Defecten en Taken bewaren de gekozen tab in de URL.
+- **Dossiers** kun je zoeken op nummer, robot en bedrijf. Bij afgesloten dossiers verschijnt het incidentjaar zodra er meerdere jaren zijn. De teruglink op een dossier herstelt de filters of de gekozen melding op de diefstalkaart. Bij **Robotdefecten** verschijnen de jaarchips onder **Opgelost**. Open en Onderweg tonen alle actieve defecten.
 - Nieuwe en gewijzigde dossiers verschijnen automatisch in de lijst. Op de detailpagina volgt het voorbeeld de opgeslagen versie. Wie intussen een concept heeft getypt, kan wijzigingen in verschillende velden samenvoegen. Bij overlap toont het formulier beide waarden en vraagt het welke versie je wil bewaren. Pas wanneer je opslaat, worden de wijzigingen gedeeld. Na een verbindingsfout bij het openen kun je hetzelfde dossier opnieuw proberen. Een statusactie bovenaan bevestigt de status en vermeldt of er nog edits in het concept staan. [Ontwerp en browsertest](../design/README.md#dossierconcept-samenvoegen)
 - De kleurkiezer toont de knop en badge in licht en donker en kan de standaardkleur herstellen.
 
