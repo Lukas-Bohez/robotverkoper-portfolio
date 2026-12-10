@@ -1,4 +1,5 @@
 # The design files are binary: never touch their line endings
 *.fig binary
 *.png binary
+*.pdf binary
 *.command text eol=lf
